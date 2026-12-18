@@ -425,29 +425,9 @@ function squarePosition(square) {
 }
 
 function renderPieces() {
-  pieceMeshes.forEach(p => boardGroup.remove(p));
+  // Donalar endi 3D model emas: doskada faqat 2D shaxmat belgilaridan foydalaniladi.
+  pieceMeshes.forEach(piece => boardGroup.remove(piece));
   pieceMeshes = [];
-
-  const board = chess.board();
-
-  for (let r = 0; r < 8; r++) {
-    for (let f = 0; f < 8; f++) {
-      const piece = board[r][f];
-      if (!piece) continue;
-
-      const square = "abcdefgh"[f] + (8 - r);
-      const pos = squarePosition(square);
-
-      const mesh = makePiece(piece.type, piece.color);
-
-      mesh.position.set(pos.x, 0.16, pos.z);
-      mesh.userData.square = square;
-
-      boardGroup.add(mesh);
-      pieceMeshes.push(mesh);
-    }
-  }
-
   updateHighlights();
   updatePieceOverlay();
   updateGameInfo();
