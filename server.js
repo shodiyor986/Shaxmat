@@ -28,11 +28,19 @@ app.get("/", (req, res) => {
 });
 
 app.get("/health", (req, res) => {
-  res.json({ status: "ok", service: "Royal Chess 3D" });
+  res.json({
+    status: "ok",
+    service: "Royal Chess 3D",
+    activeRooms: rooms.size,
+    connectedPlayers: io.engine.clientsCount
+  });
 });
 
 const server = http.createServer(app);
 const io = new Server(server, {
+  pingInterval: 20000,
+  pingTimeout: 60000,
+  connectTimeout: 20000,
   cors: {
     origin: allowedOrigins.length ? allowedOrigins : "*",
     methods: ["GET", "POST"]
@@ -188,7 +196,7 @@ io.on("connection", socket => {
     const room = rooms.get(code);
 
     if (!/^[A-F0-9]{6}$/.test(code) || !room) {
-      socket.emit("server-error", { message: "Bunday xona topilmadi." });
+      socket.emit("server-error", { message: "Bunday xona topilmadi yoki xona egasining aloqasi uzilgan. Xona egasi yangi kod yaratib, sizga qayta yuborsin." });
       return;
     }
     if (room.players.size >= 2) {
