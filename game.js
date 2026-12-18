@@ -631,19 +631,20 @@ document.querySelectorAll(".promotion-options button").forEach(button => {
 function makeMove(from, to, promotion = "q") {
   try {
     if (online) {
-      if (!socket?.connected) return;
-
-      socket.emit("make-move", {
-        room: currentRoom,
-        from,
-        to,
-        promotion
-      });
-
+      if (!currentRoom || chess.turn() !== myColor) return;
+      const move = chess.move({ from, to, promotion });
+      if (!move) return;
       selectedSquare = null;
       legalTargets = [];
-      updateHighlights();
-
+      afterMove(move);
+      gasRequest("move", {
+        room: currentRoom,
+        fen: chess.fen(),
+        move: JSON.stringify(move),
+        userId: window.CHESS_USER?.id || "guest"
+      }).catch(error => {
+        $("statusMessage").textContent = "Serverga yuborilmadi: " + error.message;
+      });
       return;
     }
 
@@ -916,10 +917,10 @@ function backHome() {
   $("homeScreen").classList.remove("hidden");
   $("resultModal").classList.add("hidden");
 
-  if (online && socket) {
-    socket.emit("leave-room", { room: currentRoom });
+  if (currentRoom) {
+    gasRequest("leave", { room: currentRoom, userId: window.CHESS_USER?.id || "guest" }).catch(() => {});
   }
-
+  stopRoomPolling();
   online = false;
   currentRoom = null;
   aiThinking = false;
