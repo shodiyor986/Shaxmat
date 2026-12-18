@@ -1,21 +1,20 @@
 
 {
-  "name": "3d-chess",
+  "name": "royal-chess-3d",
   "version": "1.0.0",
-  "description": "3D Chess with Telegram and online multiplayer",
-  "type": "module",
+  "description": "3D online chess game with Telegram Mini App support",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "dependencies": {
     "chess.js": "^1.4.0",
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "socket.io": "^4.8.1"
-  },
-  "engines": {
-    "node": ">=20"
   }
 }
