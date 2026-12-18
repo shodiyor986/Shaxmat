@@ -769,18 +769,17 @@ function updateGameInfo() {
   const whiteAvatar = document.querySelector(".bottom-player .player-avatar");
   const blackAvatar = document.querySelector(".player-strip:not(.bottom-player) .player-avatar");
   const selectedPiece = selectedSquare ? chess.get(selectedSquare) : null;
-  const symbols = {
-    w: { p:"♙", n:"♘", b:"♗", r:"♖", q:"♕", k:"♔" },
-    b: { p:"♟", n:"♞", b:"♝", r:"♜", q:"♛", k:"♚" }
-  };
-  if (whiteAvatar) {
-    whiteAvatar.textContent = selectedPiece?.color === "w" ? symbols.w[selectedPiece.type] : "♔";
-    whiteAvatar.classList.toggle("piece-preview-active", selectedPiece?.color === "w");
-  }
-  if (blackAvatar) {
-    blackAvatar.textContent = selectedPiece?.color === "b" ? symbols.b[selectedPiece.type] : "♚";
-    blackAvatar.classList.toggle("piece-preview-active", selectedPiece?.color === "b");
-  }
+  [whiteAvatar, blackAvatar].forEach((avatar, index) => {
+    if (!avatar) return;
+    const color = index === 0 ? "w" : "b";
+    avatar.querySelectorAll("span").forEach((pieceNode, pieceIndex) => {
+      const types = ["p", "n", "b", "r", "q", "k"];
+      pieceNode.classList.toggle(
+        "piece-preview-active",
+        selectedPiece?.color === color && selectedPiece.type === types[pieceIndex]
+      );
+    });
+  });
 
   $("turnText").textContent = whiteTurn
     ? "Oq donalar yuradi"
