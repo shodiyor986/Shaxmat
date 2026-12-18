@@ -40,33 +40,60 @@
             <h1>Shaxmatni yangi<br><em>darajada</em> his qiling.</h1>
             <p>Haqiqiy 3D taxta, nafis donalar va yoqimli tovushlar bilan shaxmat olamiga kiring.</p>
             <button id="playComputer" class="gold-btn">♟ Kompyuter bilan o‘ynash</button>
+            <div class="mode-panel-viewport" id="modePanelViewport">
+              <div class="mode-pane home-actions" id="homeActionsPane">
+                <button class="glass-mode-btn" id="playLocal">
+                  <span class="glass-mode-icon">♟♙</span>
+                  <span><strong>Ikki kishi</strong><small>Bitta qurilmada o‘ynash</small></span>
+                  <span class="glass-mode-arrow">↗</span>
+                </button>
+                <button class="glass-mode-btn" id="playOnline">
+                  <span class="glass-mode-icon">🌐</span>
+                  <span><strong>Onlayn o‘ynash</strong><small>Internet orqali raqib bilan o‘ynash</small></span>
+                  <span class="glass-mode-arrow">→</span>
+                </button>
+              </div>
+
+              <div class="mode-pane online-actions" id="onlineActionsPane">
+                <div class="online-pane-heading">
+                  <span class="online-pane-kicker">ONLAYN SHAXMAT</span>
+                  <button id="backToHomeActions" class="glass-back-btn">← Ortga qaytish</button>
+                </div>
+                <button id="randomMatch" class="glass-mode-btn">
+                  <span class="glass-mode-icon">🌐</span>
+                  <span><strong>Tasodifiy raqib topish</strong><small>Internet orqali raqib qidirish</small></span>
+                  <span class="glass-mode-arrow">↗</span>
+                </button>
+                <button id="createRoom" class="glass-mode-btn">
+                  <span class="glass-mode-icon">＋</span>
+                  <span><strong>Xona yaratish</strong><small>Do‘stingiz uchun maxsus xona ochish</small></span>
+                  <span class="glass-mode-arrow">↗</span>
+                </button>
+                <button id="joinRoom" class="glass-mode-btn">
+                  <span class="glass-mode-icon">⌑</span>
+                  <span><strong>Kod bilan kirish</strong><small>Do‘stingiz yuborgan xona kodini kiriting</small></span>
+                  <span class="glass-mode-arrow">↗</span>
+                </button>
+                <div id="joinCodeBox" class="join-code-box hidden">
+                  <input id="joinCodeInput" type="text" maxlength="6"
+                    placeholder="6 xonali xona kodi" autocomplete="off"
+                    aria-label="Xona kodi">
+                  <button id="submitJoinCode" class="gold-btn">Xonaga kirish</button>
+                </div>
+                <div id="onlineMessage" class="online-message"></div>
+                <div id="roomCodeBox" class="room-code-box hidden">
+                  <small>XONA KODI</small>
+                  <strong id="roomCodeText"></strong>
+                  <button id="copyRoomCode" class="outline-btn">Kodni nusxalash</button>
+                </div>
+              </div>
+            </div>
           </div>
           <div class="hero-art">
             <div class="hero-glow"></div>
             <div class="hero-knight">♞</div>
             <div class="hero-caption">THE ART OF CHESS</div>
           </div>
-        </div>
-
-        <div class="mode-grid">
-          <button class="mode-card" id="playLocal">
-            <span class="mode-icon">♟♙</span>
-            <strong>Ikki kishi</strong>
-            <small>Bitta qurilmada o‘ynash</small>
-            <span class="mode-arrow">↗</span>
-          </button>
-          <button class="mode-card" id="playOnline">
-            <span class="mode-icon">🌐</span>
-            <strong>Onlayn o‘yin</strong>
-            <small>Internet orqali raqib topish</small>
-            <span class="mode-arrow">↗</span>
-          </button>
-          <button class="mode-card" id="playPrivate">
-            <span class="mode-icon">🔐</span>
-            <strong>Maxsus xona</strong>
-            <small>Kod orqali do‘st bilan o‘ynash</small>
-            <span class="mode-arrow">↗</span>
-          </button>
         </div>
 
         <div class="home-footer">
@@ -147,33 +174,6 @@
       </section>
     </main>
     <footer class="site-footer">© 2026 ROYAL CHESS 3D · Barcha huquqlar himoyalangan</footer>
-  </div>
-
-  <div id="onlineModal" class="modal hidden">
-    <div class="modal-box">
-      <button class="modal-close" id="closeOnline">×</button>
-      <div class="modal-symbol">♞</div>
-      <h2>Onlayn shaxmat</h2>
-      <p>Raqib bilan o‘ynash usulini tanlang.</p>
-      <button id="randomMatch" class="gold-btn full-btn">🌐 Tasodifiy raqib topish</button>
-      <div class="or-line"><span>yoki</span></div>
-      <div class="room-actions">
-        <button id="createRoom" class="outline-btn">Xona yaratish</button>
-        <button id="joinRoom" class="outline-btn">Kod bilan kirish</button>
-      </div>
-      <div id="joinCodeBox" class="join-code-box hidden">
-        <input id="joinCodeInput" type="text" maxlength="6"
-          placeholder="6 xonali xona kodi" autocomplete="off"
-          aria-label="Xona kodi">
-        <button id="submitJoinCode" class="gold-btn">Xonaga kirish</button>
-      </div>
-      <div id="onlineMessage" class="online-message"></div>
-      <div id="roomCodeBox" class="room-code-box hidden">
-        <small>XONA KODI</small>
-        <strong id="roomCodeText"></strong>
-        <button id="copyRoomCode" class="outline-btn">Kodni nusxalash</button>
-      </div>
-    </div>
   </div>
 
   <div id="promotionModal" class="modal hidden">
