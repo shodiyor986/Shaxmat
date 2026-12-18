@@ -1451,3 +1451,66 @@ button { position:relative; }
   #gameScreen .player-avatar.piece-avatar-set { min-width:78px; }
   .piece-avatar-set span { width:12px; font-size:16px; }
 }
+
+
+/* 2D DONALAR: OQ = KUMUSH, QORA = OLTIN */
+#gameScreen:not(.hidden) #pieceOverlay {
+  z-index:5;
+  inset:0;
+  pointer-events:none;
+  display:grid;
+  grid-template-columns:repeat(8,minmax(0,1fr));
+  grid-template-rows:repeat(8,minmax(0,1fr));
+}
+#gameScreen:not(.hidden) #pieceOverlay .piece-2d {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-family:"DejaVu Sans","Segoe UI Symbol","Noto Sans Symbols 2",serif;
+  font-size:clamp(30px,5vw,58px);
+  font-weight:400;
+  line-height:1;
+  transform:translateY(-1%);
+}
+#gameScreen:not(.hidden) #pieceOverlay .white-piece {
+  color:#dce2e8;
+  -webkit-text-stroke:1px #737d88;
+  text-shadow:
+    0 1px 0 #fff,
+    0 2px 2px #000,
+    0 0 5px #dfe7efaa,
+    0 0 11px #000c;
+}
+#gameScreen:not(.hidden) #pieceOverlay .black-piece {
+  color:#d6a83e;
+  -webkit-text-stroke:1px #76551b;
+  text-shadow:
+    0 1px 0 #ffe2a0,
+    0 2px 2px #000,
+    0 0 6px #d5a23c99,
+    0 0 12px #000d;
+}
+#gameScreen:not(.hidden) #pieceOverlay .is-selected {
+  filter:drop-shadow(0 0 8px #fff0a8);
+  transform:scale(1.16);
+}
+/* Player panelidagi kichik donalar ham rangga mos */
+#gameScreen .player-strip:not(.bottom-player) .piece-avatar-set {
+  color:#d6a83e !important;
+}
+#gameScreen .bottom-player .piece-avatar-set {
+  color:#dce2e8 !important;
+}
+#gameScreen .player-strip:not(.bottom-player) .piece-avatar-set span {
+  color:#d6a83e !important;
+  -webkit-text-stroke:.4px #76551b;
+}
+#gameScreen .bottom-player .piece-avatar-set span {
+  color:#dce2e8 !important;
+  -webkit-text-stroke:.4px #737d88;
+}
+@media(max-width:680px) {
+  #gameScreen:not(.hidden) #pieceOverlay .piece-2d {
+    font-size:clamp(28px,8vw,46px);
+  }
+}
