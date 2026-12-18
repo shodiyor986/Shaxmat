@@ -22,7 +22,8 @@
     isTelegram: Boolean(user)
   };
 
-  window.CHESS_SERVER_URL = "";\n  window.CHESS_GAS_URL = "https://script.google.com/macros/s/AKfycbxT8hb-G_6L8alrnHezOhmFklUmC_aYtcnS6SyZ0F0iMU6A3A7eNWfGdTkW0x9XKIY1Ng/exec";
+  window.CHESS_SERVER_URL = "";
+  window.CHESS_GAS_URL = "https://script.google.com/macros/s/AKfycbxT8hb-G_6L8alrnHezOhmFklUmC_aYtcnS6SyZ0F0iMU6A3A7eNWfGdTkW0x9XKIY1Ng/exec";
 
   window.addEventListener("DOMContentLoaded", () => {
     const name = document.getElementById("profileName");
