@@ -22,7 +22,7 @@
     isTelegram: Boolean(user)
   };
 
-  window.CHESS_SERVER_URL = "https://YOUR-CHESS-SERVER.onrender.com";
+  window.CHESS_SERVER_URL = "https://shaxmat-server.onrender.com/";
 
   window.addEventListener("DOMContentLoaded", () => {
     const name = document.getElementById("profileName");
