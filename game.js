@@ -257,7 +257,13 @@ function createBoard() {
 
       const tile = new THREE.Mesh(tileGeo, material);
 
-      tile.position.set(file - 3.5, 0.10, rank - 3.5);
+      // Rank 8 yuqorida, rank 1 pastda ko‘rinishi uchun z koordinatasi teskari.
+      // flipped holatida doska va 2D dona qatlami bir xil koordinatada aylanadi.
+      tile.position.set(
+        (flipped ? 7 - file : file) - 3.5,
+        0.10,
+        (flipped ? rank : 7 - rank) - 3.5
+      );
       tile.receiveShadow = true;
       tile.userData.square = "abcdefgh"[file] + (rank + 1);
 
@@ -1046,6 +1052,18 @@ $("restartGame").addEventListener("click", () => {
 
 $("flipBoard").addEventListener("click", () => {
   flipped = !flipped;
+
+  // Kataklarning fizik joylashuvi ham 2D donalar bilan birga aylantiriladi.
+  squares.forEach(tile => {
+    const square = tile.userData.square;
+    const file = "abcdefgh".indexOf(square[0]);
+    const rank = Number(square[1]) - 1;
+    tile.position.set(
+      (flipped ? 7 - file : file) - 3.5,
+      0.10,
+      (flipped ? rank : 7 - rank) - 3.5
+    );
+  });
 
   camera.position.set(0, 15, 0.001);
   camera.up.set(0, 0, -1);
