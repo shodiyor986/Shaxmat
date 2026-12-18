@@ -1130,3 +1130,103 @@ html, body { width:100%; min-height:100%; }
     width:min(calc(100vw - 6px), calc(100dvh - 160px)) !important;
   }
 }
+
+
+/* PHOTO-MATCHED MONOCHROME CHESS TABLE */
+body {
+  background:
+    radial-gradient(ellipse at 48% 42%, rgba(100,108,111,.20), transparent 48%),
+    repeating-linear-gradient(125deg, #171b1d 0px, #202426 3px, #15191b 7px, #252a2c 11px),
+    #171b1d !important;
+}
+.app-shell:has(#gameScreen:not(.hidden)) {
+  background:transparent !important;
+}
+#gameScreen:not(.hidden) .game-layout {
+  grid-template-columns:minmax(0,1fr) 245px !important;
+  gap:14px !important;
+  align-items:center !important;
+}
+#gameScreen:not(.hidden) .board-panel {
+  width:min(100%, calc(100dvh - 100px)) !important;
+  max-width:none !important;
+  padding:8px !important;
+  background:linear-gradient(145deg,#050607,#25292b 18%,#08090a 45%,#303436 52%,#050607 100%) !important;
+  border:3px solid #090a0b !important;
+  border-radius:13px !important;
+  box-shadow:0 0 0 1px #74797a,0 12px 36px #000d, inset 0 0 0 2px #353a3c !important;
+}
+#gameScreen:not(.hidden) .board-frame {
+  padding:24px 24px 34px !important;
+  background:#090b0c !important;
+  border:2px solid #6b7071 !important;
+  border-radius:2px !important;
+  box-shadow:inset 0 0 0 3px #151819,0 0 0 1px #000 !important;
+}
+#gameScreen:not(.hidden) #board3d {
+  width:100% !important;
+  aspect-ratio:1 / 1 !important;
+  border-radius:0 !important;
+  overflow:hidden !important;
+  background:#080a0b !important;
+  box-shadow:none !important;
+}
+#gameScreen:not(.hidden) .board-coordinate {
+  color:#e5e7e7 !important;
+  font-family:Arial,sans-serif !important;
+  font-size:clamp(9px,1.1vw,14px) !important;
+  font-weight:700 !important;
+  text-shadow:0 1px 3px #000 !important;
+}
+#gameScreen:not(.hidden) .left-coordinates {
+  left:7px !important; top:25px !important; bottom:35px !important;
+}
+#gameScreen:not(.hidden) .bottom-coordinates {
+  left:24px !important; right:24px !important; bottom:8px !important;
+}
+#gameScreen:not(.hidden) .board-frame::before {
+  content:"A       B       C       D       E       F       G       H";
+  position:absolute; top:5px; left:24px; right:24px;
+  display:flex; justify-content:space-around;
+  color:#e5e7e7; font:700 clamp(9px,1.1vw,14px) Arial,sans-serif;
+  white-space:pre; pointer-events:none;
+}
+#gameScreen:not(.hidden) .board-frame::after {
+  content:"8\\A7\\A6\\A5\\A4\\A3\\A2\\A1";
+  white-space:pre;
+  position:absolute; right:7px; top:25px; bottom:35px;
+  display:flex; align-items:center; text-align:center;
+  line-height:1; color:#e5e7e7;
+  font:700 clamp(9px,1.1vw,14px)/1 Arial,sans-serif;
+  writing-mode:vertical-rl; letter-spacing:clamp(16px,2.1vw,28px);
+  pointer-events:none;
+}
+#gameScreen:not(.hidden) .player-strip {
+  background:linear-gradient(135deg,#191d1f,#080a0b) !important;
+  border:1px solid #454a4c !important;
+  color:#eee !important;
+}
+#gameScreen:not(.hidden) .side-card {
+  background:linear-gradient(145deg,#202527,#090b0c) !important;
+  border:1px solid #555b5d !important;
+}
+#gameScreen:not(.hidden) .side-card-heading,
+#gameScreen:not(.hidden) .player-side { color:#d5d8d8 !important; }
+@media(max-width:680px) {
+  #gameScreen:not(.hidden) .game-layout {
+    display:flex !important; flex-direction:column !important;
+    align-items:center !important; gap:7px !important;
+  }
+  #gameScreen:not(.hidden) .board-panel {
+    width:min(calc(100vw - 10px),calc(100dvh - 120px)) !important;
+    padding:5px !important;
+  }
+  #gameScreen:not(.hidden) .board-frame {
+    padding:20px 20px 29px !important;
+  }
+  #gameScreen:not(.hidden) .left-coordinates {left:5px !important;top:20px !important;bottom:29px !important;}
+  #gameScreen:not(.hidden) .bottom-coordinates {left:20px !important;right:20px !important;bottom:6px !important;}
+  #gameScreen:not(.hidden) .board-frame::before {left:20px;right:20px;top:4px;}
+  #gameScreen:not(.hidden) .board-frame::after {right:5px;top:20px;bottom:29px;}
+  #gameScreen:not(.hidden) .game-sidebar {width:100%;grid-template-columns:1fr 1fr;}
+}
