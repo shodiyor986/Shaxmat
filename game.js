@@ -174,6 +174,11 @@ function createScene() {
   container.innerHTML = "";
   container.appendChild(renderer.domElement);
 
+  const pieceOverlay = document.createElement("div");
+  pieceOverlay.id = "pieceOverlay";
+  pieceOverlay.setAttribute("aria-hidden", "true");
+  container.appendChild(pieceOverlay);
+
   scene.add(new THREE.AmbientLight(0xffffff, 1.35));
 
   const key = new THREE.DirectionalLight(0xffe0ad, 3.0);
@@ -444,7 +449,34 @@ function renderPieces() {
   }
 
   updateHighlights();
+  updatePieceOverlay();
   updateGameInfo();
+}
+
+function updatePieceOverlay() {
+  const overlay = $("pieceOverlay");
+  if (!overlay) return;
+
+  const symbols = {
+    w: { p:"♙", n:"♘", b:"♗", r:"♖", q:"♕", k:"♔" },
+    b: { p:"♟", n:"♞", b:"♝", r:"♜", q:"♛", k:"♚" }
+  };
+  const board = chess.board();
+  const cells = [];
+
+  for (let displayRow = 0; displayRow < 8; displayRow++) {
+    for (let displayFile = 0; displayFile < 8; displayFile++) {
+      const boardRow = flipped ? 7 - displayRow : displayRow;
+      const file = flipped ? 7 - displayFile : displayFile;
+      const piece = board[boardRow][file];
+      const square = "abcdefgh"[file] + (8 - boardRow);
+      const selected = square === selectedSquare ? " is-selected" : "";
+      const side = piece ? (piece.color === "w" ? "white-piece" : "black-piece") : "";
+      const symbol = piece ? symbols[piece.color][piece.type] : "";
+      cells.push('<span class="piece-2d ' + side + selected + '">' + symbol + '</span>');
+    }
+  }
+  overlay.innerHTML = cells.join("");
 }
 
 function updateHighlights() {
@@ -574,6 +606,8 @@ function handleSquare(square) {
   }
 
   updateHighlights();
+  updatePieceOverlay();
+  updateGameInfo();
 }
 
 document.querySelectorAll(".promotion-options button").forEach(button => {
@@ -731,6 +765,22 @@ function updateGameInfo() {
   const whiteTurn = chess.turn() === "w";
 
   $("turnPiece").textContent = whiteTurn ? "♙" : "♟";
+
+  const whiteAvatar = document.querySelector(".bottom-player .player-avatar");
+  const blackAvatar = document.querySelector(".player-strip:not(.bottom-player) .player-avatar");
+  const selectedPiece = selectedSquare ? chess.get(selectedSquare) : null;
+  const symbols = {
+    w: { p:"♙", n:"♘", b:"♗", r:"♖", q:"♕", k:"♔" },
+    b: { p:"♟", n:"♞", b:"♝", r:"♜", q:"♛", k:"♚" }
+  };
+  if (whiteAvatar) {
+    whiteAvatar.textContent = selectedPiece?.color === "w" ? symbols.w[selectedPiece.type] : "♔";
+    whiteAvatar.classList.toggle("piece-preview-active", selectedPiece?.color === "w");
+  }
+  if (blackAvatar) {
+    blackAvatar.textContent = selectedPiece?.color === "b" ? symbols.b[selectedPiece.type] : "♚";
+    blackAvatar.classList.toggle("piece-preview-active", selectedPiece?.color === "b");
+  }
 
   $("turnText").textContent = whiteTurn
     ? "Oq donalar yuradi"
