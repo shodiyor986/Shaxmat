@@ -1,0 +1,231 @@
+
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10151e">
+  <title>3D Chess | Professional Chess</title>
+  <link rel="stylesheet" href="style.css">
+
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+</head>
+<body>
+
+  <div class="background-glow"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">♞</span>
+      <span>3D <b>CHESS</b></span>
+    </div>
+
+    <div class="user-profile">
+      <div class="avatar" id="avatar">♙</div>
+      <div>
+        <div id="userName">Mehmon</div>
+        <small id="userStatus">Offline rejim</small>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- MAIN MENU -->
+    <section id="mainMenu" class="screen">
+      <div class="hero">
+        <div class="hero-label">♔ PROFESSIONAL CHESS EXPERIENCE</div>
+        <h1>MASTER THE<br><span>GAME.</span></h1>
+        <p>Haqiqiy 3D shaxmat olamiga xush kelibsiz.</p>
+      </div>
+
+      <div class="menu-grid">
+        <button class="mode-card" data-mode="computer">
+          <span class="mode-icon">🤖</span>
+          <strong>Kompyuterga qarshi</strong>
+          <small>Sun'iy intellekt bilan o'ynang</small>
+          <span class="card-arrow">→</span>
+        </button>
+
+        <button class="mode-card" data-mode="local">
+          <span class="mode-icon">♟</span>
+          <strong>Ikki kishi</strong>
+          <small>Bitta qurilmada o'ynang</small>
+          <span class="card-arrow">→</span>
+        </button>
+
+        <button class="mode-card online-card" data-mode="online">
+          <span class="mode-icon">🌐</span>
+          <strong>Online o'yin</strong>
+          <small>Internet orqali raqib toping</small>
+          <span class="card-arrow">→</span>
+        </button>
+      </div>
+
+      <div class="features">
+        <div>♔ 3D grafika</div>
+        <div>♕ Haqiqiy qoidalar</div>
+        <div>♖ Online multiplayer</div>
+      </div>
+    </section>
+
+    <!-- ONLINE MENU -->
+    <section id="onlineMenu" class="screen hidden">
+      <button class="back-btn" id="onlineBack">← Orqaga</button>
+
+      <div class="section-heading">
+        <span class="hero-label">ONLINE MULTIPLAYER</span>
+        <h2>Raqibni tanlang</h2>
+        <p>Do'stingiz bilan yoki tasodifiy raqib bilan o'ynang.</p>
+      </div>
+
+      <div class="online-options">
+        <button id="createRoom" class="action-card">
+          <span>🏠</span>
+          <strong>Xona yaratish</strong>
+          <small>Do'stingizga xona kodini yuboring</small>
+        </button>
+
+        <div class="join-box">
+          <strong>Xonaga qo'shilish</strong>
+          <input id="roomCode" maxlength="6"
+                 placeholder="XONA KODI">
+          <button id="joinRoom" class="primary-btn">
+            Xonaga kirish
+          </button>
+        </div>
+
+        <button id="quickMatch" class="action-card">
+          <span>⚡</span>
+          <strong>Tasodifiy raqib</strong>
+          <small>Tizim sizga raqib topadi</small>
+        </button>
+      </div>
+
+      <div id="onlineMessage" class="message"></div>
+    </section>
+
+    <!-- WAITING ROOM -->
+    <section id="waitingScreen" class="screen hidden">
+      <button class="back-btn" id="waitingBack">← Orqaga</button>
+
+      <div class="waiting-card">
+        <div class="waiting-icon">♞</div>
+        <h2>Raqib kutilmoqda</h2>
+        <p>Do'stingizga ushbu xona kodini yuboring.</p>
+        <div class="room-code-display" id="displayRoomCode">------</div>
+        <button id="copyRoom" class="primary-btn">Kodni nusxalash</button>
+        <div class="loader"></div>
+        <small>Ikkinchi o'yinchi qo'shilishini kuting...</small>
+      </div>
+    </section>
+
+    <!-- GAME SCREEN -->
+    <section id="gameScreen" class="screen hidden">
+
+      <div class="game-top">
+        <button id="gameBack" class="back-btn">← Menyu</button>
+        <div class="game-title">♔ 3D CHESS</div>
+        <button id="restartGame" class="small-btn">↻ Qayta boshlash</button>
+      </div>
+
+      <div class="game-layout">
+        <div class="board-column">
+
+          <div class="player-bar" id="opponentBar">
+            <div class="player-avatar">♚</div>
+            <div class="player-details">
+              <strong id="opponentName">Qora o'yinchi</strong>
+              <small id="opponentLabel">Qora donalar</small>
+            </div>
+            <span id="opponentTurn" class="turn-indicator"></span>
+          </div>
+
+          <div class="board-wrapper">
+            <div id="chessBoard" class="chess-board">
+              <div id="boardLoading">3D taxta yuklanmoqda...</div>
+            </div>
+          </div>
+
+          <div class="player-bar">
+            <div class="player-avatar">♔</div>
+            <div class="player-details">
+              <strong id="myName">Oq o'yinchi</strong>
+              <small id="myLabel">Oq donalar</small>
+            </div>
+            <span id="myTurn" class="turn-indicator"></span>
+          </div>
+
+        </div>
+
+        <aside class="game-sidebar">
+          <div class="sidebar-card">
+            <h3>O'YIN HOLATI</h3>
+            <div id="gameStatus" class="game-status">
+              Oq yurishi kerak
+            </div>
+          </div>
+
+          <div class="sidebar-card">
+            <h3>O'YIN MA'LUMOTI</h3>
+            <div class="info-row">
+              <span>Rejim</span>
+              <b id="modeName">Kompyuter</b>
+            </div>
+            <div class="info-row">
+              <span>Navbat</span>
+              <b id="turnName">Oq</b>
+            </div>
+            <div class="info-row">
+              <span>Xona</span>
+              <b id="currentRoom">---</b>
+            </div>
+          </div>
+
+          <div class="sidebar-card">
+            <h3>YURISHLAR TARIXI</h3>
+            <div id="moveHistory" class="move-history">
+              Hali yurishlar yo'q
+            </div>
+          </div>
+
+          <div class="game-controls">
+            <button id="undoMove" class="secondary-btn">↶ Orqaga</button>
+            <button id="flipBoard" class="secondary-btn">⇅ Taxtani aylantirish</button>
+          </div>
+        </aside>
+      </div>
+
+      <div id="promotionModal" class="modal hidden">
+        <div class="modal-content">
+          <h3>Piyodani aylantirish</h3>
+          <p>Qaysi donani tanlaysiz?</p>
+          <div class="promotion-options">
+            <button data-piece="q">♕</button>
+            <button data-piece="r">♖</button>
+            <button data-piece="b">♗</button>
+            <button data-piece="n">♘</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="gameOverModal" class="modal hidden">
+        <div class="modal-content">
+          <h2 id="gameOverTitle">O'yin tugadi</h2>
+          <p id="gameOverText"></p>
+          <button id="playAgain" class="primary-btn">Qayta o'ynash</button>
+          <button id="closeGameOver" class="secondary-btn">Yopish</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>3D CHESS</span>
+    <span>© 2026 Professional Chess</span>
+  </footer>
+
+  <script type="module" src="telegram.js"></script>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
