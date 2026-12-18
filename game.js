@@ -925,91 +925,90 @@ function backHome() {
   aiThinking = false;
 }
 
-function connectSocket() {
-  if (socket) return socket;
 
-  const url = window.CHESS_SERVER_URL;
-  if (!url || url.includes("YOUR-CHESS-SERVER")) {
-    $("onlineMessage").textContent =
-      "Avval telegram.js faylida Render server manzilini kiriting.";
-    return null;
-  }
+// GOOGLE APPS SCRIPT BACKEND (JSONP - CORS muammosiz)
+let roomPollTimer = null;
+let lastSeenFen = null;
+let gasBusy = false;
 
-  socket = io(url, {
-    transports: ["websocket", "polling"],
-    reconnection: true,
-    auth: {
-      initData: window.CHESS_USER?.initData || "",
-      user: {
-        id: window.CHESS_USER?.id || "guest",
-        name: window.CHESS_USER?.name || "Mehmon"
-      }
+function gasRequest(action, data = {}) {
+  return new Promise((resolve, reject) => {
+    const endpoint = window.CHESS_GAS_URL;
+    if (!endpoint || endpoint.includes("PASTE_YOUR")) {
+      reject(new Error("Google Apps Script URL hali telegram.js fayliga kiritilmagan."));
+      return;
     }
+    const callbackName = "chessGasCallback_" + Date.now() + "_" + Math.floor(Math.random()*100000);
+    const script = document.createElement("script");
+    const timeout = setTimeout(() => finish(new Error("Server javob bermadi. Apps Script URL va ruxsatlarni tekshiring.")), 12000);
+    function finish(error, result) {
+      clearTimeout(timeout);
+      try { delete window[callbackName]; } catch {}
+      script.remove();
+      if (error) reject(error); else resolve(result);
+    }
+    window[callbackName] = result => {
+      if (!result || result.ok !== true) finish(new Error(result?.error || "Server xatosi."));
+      else finish(null, result);
+    };
+    const params = new URLSearchParams({ action, callback: callbackName, ...Object.fromEntries(Object.entries(data).map(([k,v])=>[k, typeof v === "object" ? JSON.stringify(v) : String(v)])) });
+    script.onerror = () => finish(new Error("Google Apps Script manziliga ulanib bo‘lmadi."));
+    script.src = endpoint + (endpoint.includes("?") ? "&" : "?") + params.toString();
+    document.head.appendChild(script);
   });
+}
 
-  socket.on("connect", () => {
-    $("onlineMessage").textContent = "Serverga ulandi.";
-  });
-  socket.on("connect_error", err => {
-    $("onlineMessage").textContent =
-      "Serverga ulanib bo‘lmadi: " + err.message;
-  });
-  socket.on("disconnect", () => {
-    $("onlineMessage").textContent = "Server bilan aloqa uzildi.";
-  });
-  socket.on("room-created", data => {
-    currentRoom = data.room;
-    $("roomCodeText").textContent = data.room;
-    $("roomCodeBox").classList.remove("hidden");
-    $("onlineMessage").textContent =
-      "Do‘stingiz xona kodini kiritishini kuting...";
-    requestAnimationFrame(syncModePanelHeight);
-  });
-  socket.on("waiting", () => {
-    $("onlineMessage").textContent = "Raqib qidirilmoqda...";
-  });
-  socket.on("game-start", data => {
-    currentRoom = data.room;
-    online = true;
-    mode = "online";
-    myColor = data.color;
-    chess.load(data.fen);
-
-    $("onlineModal").classList.add("hidden");
-    $("homeScreen").classList.add("hidden");
-    $("gameScreen").classList.remove("hidden");
-    $("gameModeTitle").textContent = "Onlayn shaxmat";
-    $("roomLabel").textContent = "Xona: " + data.room;
-    $("myName").textContent = window.CHESS_USER?.name || "Siz";
-    $("opponentName").textContent = data.opponentName || "Raqib";
-    $("myStatus").textContent = myColor === "w" ? "Oq donalar" : "Qora donalar";
-    $("opponentStatus").textContent = myColor === "w" ? "Qora donalar" : "Oq donalar";
-
-    renderPieces();
-    $("moveHistory").innerHTML =
-      '<div class="empty-history">O‘yin boshlandi</div>';
-    $("statusMessage").textContent = "O‘yin boshlandi";
-    setTimeout(resizeRenderer, 100);
-  });
-  socket.on("move-made", data => {
-    chess.load(data.fen);
-    const move = data.move;
-    playWoodSound(move?.captured ? "capture" : "move");
-    selectedSquare = null;
-    legalTargets = [];
-    renderPieces();
-    if (move) addHistory(move);
-    checkGameOver();
-  });
-  socket.on("opponent-left", () => {
-    $("statusMessage").textContent = "Raqib o‘yinni tark etdi.";
-  });
-  socket.on("server-error", data => {
-    $("onlineMessage").textContent =
-      data.message || "Xatolik yuz berdi.";
-  });
-
-  return socket;
+function stopRoomPolling() {
+  if (roomPollTimer) clearInterval(roomPollTimer);
+  roomPollTimer = null;
+}
+function startRoomPolling() {
+  stopRoomPolling();
+  roomPollTimer = setInterval(async () => {
+    if (!currentRoom || gasBusy) return;
+    try {
+      const state = await gasRequest("state", { room: currentRoom, userId: window.CHESS_USER?.id || "guest" });
+      if (state.status === "playing" && state.players?.length === 2 && !online) {
+        online = true; mode = "online"; myColor = state.color || "w";
+        chess.load(state.fen || new Chess().fen());
+        $("homeScreen").classList.add("hidden");
+        $("gameScreen").classList.remove("hidden");
+        $("gameModeTitle").textContent = "Onlayn shaxmat";
+        $("roomLabel").textContent = "Xona: " + currentRoom;
+        $("myName").textContent = window.CHESS_USER?.name || "Siz";
+        $("opponentName").textContent = state.opponentName || "Raqib";
+        $("myStatus").textContent = myColor === "w" ? "Oq donalar" : "Qora donalar";
+        $("opponentStatus").textContent = myColor === "w" ? "Qora donalar" : "Oq donalar";
+        renderPieces(); $("statusMessage").textContent = "O‘yin boshlandi";
+        setTimeout(resizeRenderer,100);
+      } else if (state.status === "playing" && state.fen && state.fen !== lastSeenFen && online) {
+        if (state.fen !== chess.fen()) {
+          chess.load(state.fen); selectedSquare=null; legalTargets=[]; renderPieces();
+          addHistory(); checkGameOver();
+        }
+      }
+      if (state.status === "waiting") $("onlineMessage").textContent = "Raqib kutilmoqda. Xona kodi: " + currentRoom;
+      if (state.status === "finished") { stopRoomPolling(); $("statusMessage").textContent = "Raqib o‘yinni tark etdi."; }
+      lastSeenFen = state.fen || lastSeenFen;
+    } catch (error) { $("onlineMessage").textContent = error.message; }
+  }, 1800);
+}
+async function connectGas(action, payload = {}) {
+  try {
+    const result = await gasRequest(action, { ...payload, userId: window.CHESS_USER?.id || "guest", userName: window.CHESS_USER?.name || "Mehmon" });
+    if (result.room) {
+      currentRoom = result.room;
+      $("roomCodeText").textContent = result.room;
+      $("roomCodeBox").classList.remove("hidden");
+      $("onlineMessage").textContent = result.status === "playing" ? "Raqib topildi!" : "Do‘stingiz xona kodini kiritishini kuting...";
+      startRoomPolling();
+    }
+    if (result.status === "waiting") $("onlineMessage").textContent = "Raqib qidirilmoqda...";
+    return result;
+  } catch (error) {
+    $("onlineMessage").textContent = error.message;
+    throw error;
+  }
 }
 
 function syncModePanelHeight() {
@@ -1093,82 +1092,43 @@ $("resultRestart").addEventListener("click", () => {
 
 $("resultHome").addEventListener("click", backHome);
 
-// ONLAYN O‘YIN
-
-$("randomMatch").addEventListener("click", () => {
-  const s = connectSocket();
-
-  if (s) {
-    $("onlineMessage").textContent = "Raqib qidirilmoqda...";
-    s.emit("random-match");
-  }
+// ONLAYN O‘YIN — GOOGLE APPS SCRIPT
+$("randomMatch").addEventListener("click", async () => {
+  $("onlineMessage").textContent = "Raqib qidirilmoqda...";
+  await connectGas("random");
 });
-
-$("createRoom").addEventListener("click", () => {
-  const s = connectSocket();
-
-  if (s) {
-    s.emit("create-room");
-  }
+$("createRoom").addEventListener("click", async () => {
+  $("createRoom").disabled = true;
+  try { await connectGas("create"); }
+  finally { $("createRoom").disabled = false; }
 });
-
 $("joinRoom").addEventListener("click", () => {
   $("joinCodeBox").classList.remove("hidden");
   $("joinCodeInput").value = "";
-  $("onlineMessage").textContent =
-    "Do‘stingiz yuborgan 6 xonali kodni kiriting.";
+  $("onlineMessage").textContent = "Do‘stingiz yuborgan 6 xonali kodni kiriting.";
   requestAnimationFrame(syncModePanelHeight);
   $("joinCodeInput").focus();
 });
-
 $("submitJoinCode").addEventListener("click", async () => {
-  const code = $("joinCodeInput").value.trim().toUpperCase();
-  if (!/^[A-F0-9]{6}$/.test(code)) {
-    $("onlineMessage").textContent =
-      "Xona kodi 6 ta belgi bo‘lishi kerak (A-F va 0-9).";
-    $("joinCodeInput").focus();
-    return;
+  const code=$("joinCodeInput").value.trim().toUpperCase();
+  if(!/^[A-F0-9]{6}$/.test(code)) {
+    $("onlineMessage").textContent="Xona kodi 6 ta belgi bo‘lishi kerak (A-F va 0-9).";
+    $("joinCodeInput").focus(); return;
   }
-
-  const s = connectSocket();
-  if (!s) return;
-
-  $("submitJoinCode").disabled = true;
-  $("onlineMessage").textContent = "Serverga ulanmoqda...";
-  try {
-    if (!s.connected) {
-      await new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          cleanup();
-          reject(new Error("Ulanish vaqti tugadi. Serverni tekshiring."));
-        }, 15000);
-        const onConnect = () => { cleanup(); resolve(); };
-        const onError = error => { cleanup(); reject(error); };
-        const cleanup = () => {
-          clearTimeout(timeout);
-          s.off("connect", onConnect);
-          s.off("connect_error", onError);
-        };
-        s.once("connect", onConnect);
-        s.once("connect_error", onError);
-      });
-    }
-    $("onlineMessage").textContent = "Xona qidirilmoqda...";
-    s.emit("join-room", { room: code });
-  } catch (error) {
-    $("onlineMessage").textContent =
-      "Serverga ulanish xatosi: " + error.message;
-  } finally {
-    $("submitJoinCode").disabled = false;
-  }
+  $("submitJoinCode").disabled=true;
+  try { await connectGas("join",{room:code}); }
+  catch(error) { $("onlineMessage").textContent=error.message; }
+  finally { $("submitJoinCode").disabled=false; }
 });
-
-$("joinCodeInput").addEventListener("input", event => {
-  event.target.value = event.target.value.toUpperCase()
-    .replace(/[^A-F0-9]/g, "").slice(0, 6);
+$("joinCodeInput").addEventListener("input",event=>{
+  event.target.value=event.target.value.toUpperCase().replace(/[^A-F0-9]/g,"").slice(0,6);
 });
-$("joinCodeInput").addEventListener("keydown", event => {
-  if (event.key === "Enter") $("submitJoinCode").click();
+$("joinCodeInput").addEventListener("keydown",event=>{
+  if(event.key==="Enter") $("submitJoinCode").click();
+});
+$("copyRoomCode").addEventListener("click",async()=>{
+  try { await navigator.clipboard.writeText($("roomCodeText").textContent); $("onlineMessage").textContent="Xona kodi nusxalandi!"; }
+  catch { $("onlineMessage").textContent="Kodni qo‘lda nusxalang."; }
 });
 
 window.addEventListener("resize", () => {
