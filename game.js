@@ -797,7 +797,7 @@ function updateGameInfo() {
   const whitePieces = [];
   const blackPieces = [];
 
-  const symbols = {
+  const capturedSymbols = {
     p: "♟", n: "♞", b: "♝", r: "♜", q: "♛"
   };
 
@@ -823,7 +823,7 @@ function updateGameInfo() {
       i < initial[type];
       i++
     ) {
-      whitePieces.push(symbols[type]);
+      whitePieces.push(capturedSymbols[type]);
     }
 
     for (
@@ -831,7 +831,7 @@ function updateGameInfo() {
       i < initial[type];
       i++
     ) {
-      blackPieces.push(symbols[type]);
+      blackPieces.push(capturedSymbols[type]);
     }
   }
 
