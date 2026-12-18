@@ -5,6 +5,7 @@
  */
 const APP_TITLE = "Royal Chess 3D";
 const DB_PROPERTY = "ROYAL_CHESS_SHEET_ID";
+const SPREADSHEET_ID = "1su64Or8g52oCaRfNc56NM6hsVoTpz8e0Vy7LEmSAP68";
 const HEADERS = ["room","status","fen","players","updated","lastMove"];
 
 function doGet(e) {
@@ -84,11 +85,10 @@ function handleRequest_(p) {
 const START_FEN_="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 function db_() {
   const props=PropertiesService.getScriptProperties();
-  let id=props.getProperty(DB_PROPERTY), ss;
+  let id=SPREADSHEET_ID || props.getProperty(DB_PROPERTY), ss;
   if(id) { try { ss=SpreadsheetApp.openById(id); } catch(e) {} }
   if(!ss) {
-    ss=SpreadsheetApp.create(APP_TITLE+" Database");
-    props.setProperty(DB_PROPERTY,ss.getId());
+    throw new Error("Google Sheets bazasini ochib bo‘lmadi. Spreadsheet ID va Apps Script ruxsatlarini tekshiring.");
   }
   let sh=ss.getSheetByName("Rooms");
   if(!sh) { sh=ss.insertSheet("Rooms"); sh.appendRow(HEADERS); sh.setFrozenRows(1); }
