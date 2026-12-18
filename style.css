@@ -1230,3 +1230,16 @@ body {
   #gameScreen:not(.hidden) .board-frame::after {right:5px;top:20px;bottom:29px;}
   #gameScreen:not(.hidden) .game-sidebar {width:100%;grid-template-columns:1fr 1fr;}
 }
+
+
+/* JOIN ROOM CODE INPUT */
+.join-code-box { display:grid; gap:12px; margin-top:16px; }
+.join-code-box input {
+  width:100%; padding:14px; border-radius:9px;
+  border:1px solid var(--border); background:#0b1424;
+  color:white; text-align:center; font-size:20px;
+  font-weight:bold; letter-spacing:5px; text-transform:uppercase;
+  outline:none;
+}
+.join-code-box input:focus { border-color:var(--gold); }
+.join-code-box button { width:100%; }
