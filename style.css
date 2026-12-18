@@ -1026,3 +1026,107 @@ button:focus-visible {
     width: min(calc(100vw - 8px), calc(100dvh - 150px));
   }
 }
+
+
+/* FINAL BOARD SIZE OVERRIDE */
+html, body { width:100%; min-height:100%; }
+.app-shell:has(#gameScreen:not(.hidden)) {
+  width:100% !important; max-width:none !important;
+  padding:0 8px !important; margin:0 !important;
+}
+.app-shell:has(#gameScreen:not(.hidden)) .topbar,
+.app-shell:has(#gameScreen:not(.hidden)) .site-footer { display:none !important; }
+.app-shell:has(#gameScreen:not(.hidden)) main { width:100%; }
+#gameScreen:not(.hidden) {
+  width:100%; min-height:100dvh; padding:6px 0 !important;
+}
+#gameScreen:not(.hidden) .game-layout {
+  display:grid !important;
+  grid-template-columns:minmax(0, 1fr) 250px !important;
+  gap:12px !important; align-items:center !important; width:100%;
+}
+#gameScreen:not(.hidden) .board-panel {
+  width:100% !important; max-width:none !important; margin:0 auto !important;
+}
+#gameScreen:not(.hidden) .board-frame {
+  width:100% !important; padding:8px 8px 22px 24px !important;
+}
+#gameScreen:not(.hidden) #board3d {
+  display:block; width:100% !important; height:auto !important;
+  aspect-ratio:1 / 1 !important; min-width:0; overflow:hidden;
+}
+#gameScreen:not(.hidden) #board3d canvas {
+  display:block; width:100% !important; height:100% !important;
+}
+#gameScreen:not(.hidden) .game-sidebar {
+  width:100%; max-height:calc(100dvh - 75px); overflow-y:auto;
+}
+@media (min-width:681px) {
+  #gameScreen:not(.hidden) .board-panel {
+    width:min(100%, calc(100dvh - 95px)) !important;
+  }
+}
+@media (max-width:900px) and (min-width:681px) {
+  #gameScreen:not(.hidden) .game-layout {
+    grid-template-columns:minmax(0, 1fr) 210px !important;
+  }
+  #gameScreen:not(.hidden) .board-panel {
+    width:min(100%, calc(100dvh - 115px)) !important;
+  }
+}
+@media (max-width:680px) {
+  .app-shell:has(#gameScreen:not(.hidden)) { padding:0 4px !important; }
+  #gameScreen:not(.hidden) .game-heading {
+    display:flex; flex-wrap:nowrap; gap:5px; margin:0 0 4px !important;
+  }
+  #gameScreen:not(.hidden) .game-title {
+    order:0 !important; width:auto !important; flex:1; min-width:0;
+  }
+  #gameScreen:not(.hidden) .game-title strong { font-size:11px; }
+  #gameScreen:not(.hidden) .back-btn,
+  #gameScreen:not(.hidden) .small-btn {
+    padding:6px 7px; font-size:9px; white-space:nowrap;
+  }
+  #gameScreen:not(.hidden) .game-layout {
+    display:flex !important; flex-direction:column !important;
+    align-items:center !important; gap:4px !important;
+  }
+  #gameScreen:not(.hidden) .board-panel {
+    width:min(calc(100vw - 8px), calc(100dvh - 155px)) !important;
+    max-width:none !important; flex:none;
+  }
+  #gameScreen:not(.hidden) .board-frame {
+    padding:6px 6px 19px 21px !important;
+  }
+  #gameScreen:not(.hidden) .left-coordinates {
+    left:1px; top:6px; bottom:19px;
+  }
+  #gameScreen:not(.hidden) .bottom-coordinates {
+    left:21px; right:6px; bottom:2px;
+  }
+  #gameScreen:not(.hidden) .board-coordinate { font-size:10px; }
+  #gameScreen:not(.hidden) .player-strip {
+    min-height:30px; margin:2px 0; padding:3px 6px;
+  }
+  #gameScreen:not(.hidden) .player-avatar {
+    width:24px; height:24px; font-size:18px;
+  }
+  #gameScreen:not(.hidden) .player-info strong { font-size:10px; }
+  #gameScreen:not(.hidden) .player-info small { font-size:8px; }
+  #gameScreen:not(.hidden) .game-sidebar {
+    display:grid !important; grid-template-columns:1fr 1fr;
+    gap:5px; max-height:none; overflow:visible;
+  }
+  #gameScreen:not(.hidden) .side-card { padding:7px; }
+  #gameScreen:not(.hidden) .side-card-heading { margin-bottom:6px; font-size:8px; }
+  #gameScreen:not(.hidden) .move-history { max-height:75px; }
+  #gameScreen:not(.hidden) .side-buttons {
+    grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr; gap:5px;
+  }
+  #gameScreen:not(.hidden) .side-btn { padding:7px; font-size:9px; }
+}
+@media (max-width:390px) {
+  #gameScreen:not(.hidden) .board-panel {
+    width:min(calc(100vw - 6px), calc(100dvh - 160px)) !important;
+  }
+}
