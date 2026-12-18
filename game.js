@@ -1,1033 +1,692 @@
 
-import * as THREE from "https://esm.sh/three@0.170.0";
-import { Chess } from "https://esm.sh/chess.js@1.4.0";
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js";
 
 const $ = id => document.getElementById(id);
+const chess = new Chess();
 
-let chess = new Chess();
-let scene, camera, renderer, raycaster, pointer;
-let boardObjects = [];
-let pieceObjects = [];
-let selected = null;
+let scene, camera, renderer, raycaster, boardGroup;
+let squares = [];
+let pieceMeshes = [];
+let selectedSquare = null;
 let legalTargets = [];
-let mode = "computer";
-let socket = null;
-let roomCode = "";
-let myColor = "w";
-let online = false;
 let flipped = false;
-let thinking = false;
+let mode = "computer";
+let online = false;
+let myColor = "w";
+let socket = null;
+let currentRoom = null;
 let pendingPromotion = null;
-let aiDepth = 2;
+let audioContext = null;
+let soundEnabled = true;
+let volume = 0.65;
+let aiThinking = false;
 
-const files = "abcdefgh";
-
-const pieceNames = {
-  p: "Piyoda",
-  r: "Rux",
-  n: "Ot",
-  b: "Fil",
-  q: "Farzin",
-  k: "Shoh"
+const glyphs = {
+  wk:"♔", wq:"♕", wr:"♖", wb:"♗", wn:"♘", wp:"♙",
+  bk:"♚", bq:"♛", br:"♜", bb:"♝", bn:"♞", bp:"♟"
 };
 
-const pieceValues = {
-  p: 100,
-  n: 320,
-  b: 330,
-  r: 500,
-  q: 900,
-  k: 20000
-};
+const pieceValues = { p:100, n:320, b:330, r:500, q:900, k:20000 };
 
-function showScreen(id) {
-  ["mainMenu", "onlineMenu", "waitingScreen", "gameScreen"]
-    .forEach(name => $(name).classList.toggle("hidden", name !== id));
+function initAudio() {
+  if (!audioContext) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) audioContext = new AudioCtx();
+  }
+  if (audioContext?.state === "suspended") audioContext.resume();
 }
 
-function message(text) {
-  $("onlineMessage").textContent = text;
+function playWoodSound(type = "move") {
+  if (!soundEnabled || volume <= 0) return;
+  initAudio();
+  if (!audioContext) return;
+
+  const ctx = audioContext;
+  const now = ctx.currentTime;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(Math.max(0.001, volume * 0.22), now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+  gain.connect(ctx.destination);
+
+  const osc = ctx.createOscillator();
+  const oscGain = ctx.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(type === "capture" ? 145 : 210, now);
+  osc.frequency.exponentialRampToValueAtTime(type === "capture" ? 65 : 95, now + 0.09);
+  oscGain.gain.setValueAtTime(0.65, now);
+  oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+  osc.connect(oscGain);
+  oscGain.connect(gain);
+  osc.start(now);
+  osc.stop(now + 0.14);
+
+  const length = Math.floor(ctx.sampleRate * 0.055);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 3);
+  }
+  const noise = ctx.createBufferSource();
+  const filter = ctx.createBiquadFilter();
+  const noiseGain = ctx.createGain();
+  noise.buffer = buffer;
+  filter.type = "lowpass";
+  filter.frequency.value = type === "capture" ? 900 : 1400;
+  noiseGain.gain.setValueAtTime(type === "capture" ? 0.8 : 0.5, now);
+  noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+  noise.connect(filter);
+  filter.connect(noiseGain);
+  noiseGain.connect(gain);
+  noise.start(now);
 }
 
-function playerName() {
-  return window.CHESS_USER?.name || "Mehmon";
+function playEndSound() {
+  if (!soundEnabled || volume <= 0) return;
+  initAudio();
+  if (!audioContext) return;
+  [523.25, 659.25, 783.99].forEach((freq, i) => {
+    const osc = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const t = audioContext.currentTime + i * 0.12;
+    osc.type = "sine";
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(volume * 0.10, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    osc.connect(gain);
+    gain.connect(audioContext.destination);
+    osc.start(t);
+    osc.stop(t + 0.52);
+  });
 }
 
-// ---------- 3D SCENE ----------
+function setupSoundControls() {
+  $("soundToggle").addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    $("soundToggle").textContent = soundEnabled ? "🔊" : "🔇";
+    if (soundEnabled) {
+      initAudio();
+      playWoodSound();
+    }
+  });
+  $("volumeSlider").addEventListener("input", e => {
+    volume = Number(e.target.value) / 100;
+    $("volumeValue").textContent = e.target.value + "%";
+    if (volume > 0) soundEnabled = true;
+    $("soundToggle").textContent = soundEnabled ? "🔊" : "🔇";
+  });
+  document.addEventListener("pointerdown", initAudio, { once: true });
+}
 
-function initialize3D() {
-  const container = $("chessBoard");
-
+function createScene() {
+  const container = $("board3d");
   scene = new THREE.Scene();
-  scene.background = new THREE.Color("#151d29");
+  scene.background = new THREE.Color("#101827");
 
-  camera = new THREE.PerspectiveCamera(
-    35,
-    1,
-    0.1,
-    100
-  );
-
-  camera.position.set(0, 10, 11.5);
+  camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+  camera.position.set(7.7, 9.5, 10.5);
   camera.lookAt(0, 0, 0);
 
-  renderer = new THREE.WebGLRenderer({
-    antialias: true,
-    alpha: false
-  });
-
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.25;
-
-  renderer.domElement.style.width = "100%";
-  renderer.domElement.style.height = "100%";
-
+  container.innerHTML = "";
   container.appendChild(renderer.domElement);
 
-  raycaster = new THREE.Raycaster();
-  pointer = new THREE.Vector2();
+  scene.add(new THREE.AmbientLight(0xffffff, 1.35));
+  const key = new THREE.DirectionalLight(0xffe0ad, 3.0);
+  key.position.set(-4, 9, 6);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  scene.add(key);
 
-  const ambient = new THREE.HemisphereLight(
-    0xffe5c0,
-    0x293448,
-    2.2
-  );
-  scene.add(ambient);
-
-  const light = new THREE.DirectionalLight(0xffe3b0, 3);
-  light.position.set(-5, 10, 7);
-  light.castShadow = true;
-  light.shadow.mapSize.set(2048, 2048);
-  scene.add(light);
-
-  const fill = new THREE.PointLight(0x8baaff, 30, 25);
+  const fill = new THREE.DirectionalLight(0x8ca9df, 1.2);
   fill.position.set(5, 6, -5);
   scene.add(fill);
 
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(30, 30),
+    new THREE.MeshStandardMaterial({ color: "#111a2b", roughness: 0.9 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.38;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  boardGroup = new THREE.Group();
+  scene.add(boardGroup);
   createBoard();
 
-  const resize = new ResizeObserver(() => {
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-
-    if (!w || !h) return;
-
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h, false);
-  });
-
-  resize.observe(container);
-
+  raycaster = new THREE.Raycaster();
   renderer.domElement.addEventListener("pointerdown", onBoardClick);
-
-  function animate() {
-    requestAnimationFrame(animate);
-    renderer.render(scene, camera);
-  }
-
+  resizeRenderer();
   animate();
-
-  $("boardLoading").style.display = "none";
 }
 
 function createBoard() {
-  const wood = new THREE.MeshStandardMaterial({
-    color: "#765034",
-    roughness: 0.48
-  });
-
   const base = new THREE.Mesh(
-    new THREE.BoxGeometry(8.35, 0.38, 8.35),
-    wood
+    new THREE.BoxGeometry(8.25, 0.32, 8.25),
+    new THREE.MeshStandardMaterial({ color: "#4a3020", roughness: 0.38, metalness: 0.12 })
   );
-
-  base.position.y = -0.22;
+  base.position.y = -0.16;
   base.receiveShadow = true;
-  scene.add(base);
+  base.castShadow = true;
+  boardGroup.add(base);
 
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const light = (r + c) % 2 === 0;
+  const edge = new THREE.Mesh(
+    new THREE.BoxGeometry(8.08, 0.12, 8.08),
+    new THREE.MeshStandardMaterial({ color: "#bd8b4a", roughness: 0.35, metalness: 0.45 })
+  );
+  edge.position.y = 0.015;
+  boardGroup.add(edge);
 
+  const tileGeo = new THREE.BoxGeometry(0.99, 0.09, 0.99);
+  for (let rank = 0; rank < 8; rank++) {
+    for (let file = 0; file < 8; file++) {
+      const light = (rank + file) % 2 === 0;
       const material = new THREE.MeshStandardMaterial({
-        color: light ? "#dfc49b" : "#765038",
-        roughness: 0.62
+        color: light ? "#dfcba6" : "#74513a",
+        roughness: light ? 0.72 : 0.55
       });
-
-      const square = new THREE.Mesh(
-        new THREE.BoxGeometry(1, 0.08, 1),
-        material
-      );
-
-      square.position.set(c - 3.5, 0, r - 3.5);
-      square.receiveShadow = true;
-      square.userData.square = files[c] + (8 - r);
-      scene.add(square);
-      boardObjects.push(square);
+      const tile = new THREE.Mesh(tileGeo, material);
+      tile.position.set(file - 3.5, 0.10, rank - 3.5);
+      tile.receiveShadow = true;
+      tile.userData.square = "abcdefgh"[file] + (rank + 1);
+      boardGroup.add(tile);
+      squares.push(tile);
     }
   }
 }
 
-function material(color, metalness = 0.15) {
-  return new THREE.MeshStandardMaterial({
-    color,
-    metalness,
-    roughness: 0.3
-  });
-}
-
-function addPiecePart(group, geometry, mat, y, x = 0, z = 0) {
-  const mesh = new THREE.Mesh(geometry, mat);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  group.add(mesh);
-  return mesh;
-}
-
-function cylinder(radiusTop, radiusBottom, height, mat, y) {
-  return addPiecePart(
-    this,
-    new THREE.CylinderGeometry(
-      radiusTop,
-      radiusBottom,
-      height,
-      32
-    ),
-    mat,
-    y
-  );
-}
-
 function makePiece(type, color) {
   const group = new THREE.Group();
+  const isWhite = color === "w";
+  const mat = new THREE.MeshStandardMaterial({
+    color: isWhite ? "#eadbbd" : "#242a35",
+    roughness: isWhite ? 0.27 : 0.34,
+    metalness: isWhite ? 0.16 : 0.3
+  });
+  const gold = new THREE.MeshStandardMaterial({
+    color: isWhite ? "#c99a52" : "#9a7746",
+    metalness: 0.65,
+    roughness: 0.25
+  });
 
-  const white = color === "w";
-  const main = material(white ? "#f1e8d8" : "#202a3b", 0.25);
-  const gold = material(white ? "#bd9453" : "#a98a55", 0.7);
-  const dark = material("#111722", 0.2);
+  function cylinder(r1, r2, h, y, material = mat) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, 32), material);
+    m.position.y = y;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    group.add(m);
+  }
+  function sphere(radius, y, material = mat) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 16), material);
+    m.position.y = y;
+    m.castShadow = true;
+    group.add(m);
+  }
+  function cone(radius, height, y, material = mat) {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 32), material);
+    m.position.y = y;
+    m.castShadow = true;
+    group.add(m);
+  }
 
-  const baseMat = gold;
+  cylinder(0.32, 0.34, 0.10, 0.17, gold);
+  cylinder(0.25, 0.29, 0.12, 0.27);
+  cylinder(0.16, 0.23, 0.27, 0.45);
+  cylinder(0.21, 0.18, 0.09, 0.62, gold);
 
-  addPiecePart(
-    group,
-    new THREE.CylinderGeometry(0.36, 0.42, 0.15, 32),
-    baseMat,
-    0.11
-  );
-
-  addPiecePart(
-    group,
-    new THREE.CylinderGeometry(0.27, 0.34, 0.12, 32),
-    main,
-    0.24
-  );
-
-  const sphere = (radius, y) =>
-    addPiecePart(
-      group,
-      new THREE.SphereGeometry(radius, 24, 16),
-      main,
-      y
-    );
-
-  const cone = (r1, r2, height, y) =>
-    addPiecePart(
-      group,
-      new THREE.CylinderGeometry(r1, r2, height, 24),
-      main,
-      y
-    );
-
-  switch (type) {
-    case "p":
-      cone(0.12, 0.23, 0.38, 0.48);
-      sphere(0.17, 0.78);
-      break;
-
-    case "r":
-      cone(0.18, 0.25, 0.42, 0.48);
-      addPiecePart(
-        group,
-        new THREE.CylinderGeometry(0.27, 0.2, 0.13, 24),
-        main,
-        0.76
-      );
-      for (let i = 0; i < 4; i++) {
-        const a = i * Math.PI / 2;
-        addPiecePart(
-          group,
-          new THREE.BoxGeometry(0.13, 0.15, 0.13),
-          gold,
-          0.9,
-          Math.cos(a) * 0.19,
-          Math.sin(a) * 0.19
-        );
-      }
-      break;
-
-    case "n":
-      cone(0.13, 0.23, 0.36, 0.48);
-      addPiecePart(
-        group,
-        new THREE.BoxGeometry(0.24, 0.55, 0.25),
-        main,
-        0.82,
-        0,
-        -0.04
-      );
-      addPiecePart(
-        group,
-        new THREE.ConeGeometry(0.16, 0.38, 4),
-        gold,
-        1.15,
-        0,
-        -0.08
-      ).rotation.x = -0.4;
-      sphere(0.045, 0.92);
-      break;
-
-    case "b":
-      cone(0.1, 0.25, 0.5, 0.55);
-      sphere(0.17, 0.9);
-      addPiecePart(
-        group,
-        new THREE.ConeGeometry(0.08, 0.35, 20),
-        gold,
-        1.16
-      );
-      break;
-
-    case "q":
-      cone(0.13, 0.25, 0.55, 0.57);
-      addPiecePart(
-        group,
-        new THREE.CylinderGeometry(0.23, 0.12, 0.12, 32),
-        gold,
-        0.88
-      );
-      sphere(0.18, 1.02);
-
-      for (let i = 0; i < 8; i++) {
-        const a = i * Math.PI / 4;
-        sphere(0.055, 1.23).position.set(
-          Math.cos(a) * 0.23,
-          1.23,
-          Math.sin(a) * 0.23
-        );
-      }
-      break;
-
-    case "k":
-      cone(0.13, 0.26, 0.6, 0.59);
-      addPiecePart(
-        group,
-        new THREE.CylinderGeometry(0.23, 0.12, 0.12, 32),
-        gold,
-        0.94
-      );
-      sphere(0.13, 1.07);
-
-      addPiecePart(
-        group,
-        new THREE.BoxGeometry(0.1, 0.4, 0.1),
-        gold,
-        1.35
-      );
-
-      addPiecePart(
-        group,
-        new THREE.BoxGeometry(0.3, 0.09, 0.1),
-        gold,
-        1.39
-      );
-      break;
+  if (type === "p") {
+    sphere(0.16, 0.82);
+  } else if (type === "r") {
+    cylinder(0.22, 0.18, 0.35, 0.82);
+    cylinder(0.25, 0.25, 0.10, 1.03, gold);
+    for (let i = 0; i < 4; i++) {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.10), mat);
+      const a = i * Math.PI / 2;
+      block.position.set(Math.cos(a) * 0.15, 1.13, Math.sin(a) * 0.15);
+      group.add(block);
+    }
+  } else if (type === "n") {
+    const neck = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.55, 5), mat);
+    neck.position.set(0, 0.93, -0.02);
+    neck.rotation.z = -0.35;
+    neck.castShadow = true;
+    group.add(neck);
+    sphere(0.13, 1.18, gold);
+  } else if (type === "b") {
+    cone(0.23, 0.55, 0.91);
+    sphere(0.075, 1.22, gold);
+  } else if (type === "q") {
+    cone(0.25, 0.56, 0.94);
+    cylinder(0.22, 0.16, 0.08, 1.23, gold);
+    for (let i = 0; i < 5; i++) {
+      const a = i * Math.PI * 2 / 5;
+      sphere(0.065, 1.34, gold).position.set(Math.cos(a) * 0.18, 1.34, Math.sin(a) * 0.18);
+    }
+  } else if (type === "k") {
+    cylinder(0.19, 0.15, 0.48, 0.91);
+    cylinder(0.23, 0.23, 0.08, 1.19, gold);
+    const vertical = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.34, 0.075), gold);
+    vertical.position.y = 1.42;
+    group.add(vertical);
+    const horizontal = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.075, 0.075), gold);
+    horizontal.position.y = 1.43;
+    group.add(horizontal);
   }
 
   return group;
 }
 
 function squarePosition(square) {
-  const file = files.indexOf(square[0]);
-  const rank = Number(square[1]);
-
-  const c = flipped ? 7 - file : file;
-  const r = flipped ? rank - 1 : 8 - rank;
-
-  return {
-    x: c - 3.5,
-    z: r - 3.5
-  };
+  const file = "abcdefgh".indexOf(square[0]);
+  const rank = Number(square[1]) - 1;
+  const f = flipped ? 7 - file : file;
+  const r = flipped ? 7 - rank : rank;
+  return { x: f - 3.5, z: r - 3.5 };
 }
 
 function renderPieces() {
-  pieceObjects.forEach(p => scene.remove(p));
-  pieceObjects = [];
+  pieceMeshes.forEach(p => boardGroup.remove(p));
+  pieceMeshes = [];
 
   const board = chess.board();
-
   for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const piece = board[r][c];
+    for (let f = 0; f < 8; f++) {
+      const piece = board[r][f];
       if (!piece) continue;
-
-      const square = files[c] + (8 - r);
+      const square = "abcdefgh"[f] + (8 - r);
       const pos = squarePosition(square);
-
-      const model = makePiece(piece.type, piece.color);
-      model.position.set(pos.x, 0.08, pos.z);
-      model.userData.square = square;
-
-      scene.add(model);
-      pieceObjects.push(model);
+      const mesh = makePiece(piece.type, piece.color);
+      mesh.position.set(pos.x, 0.16, pos.z);
+      mesh.userData.square = square;
+      boardGroup.add(mesh);
+      pieceMeshes.push(mesh);
     }
   }
-
   updateHighlights();
+  updateGameInfo();
 }
 
 function updateHighlights() {
-  boardObjects.forEach(obj => {
-    const sq = obj.userData.square;
-    const file = files.indexOf(sq[0]);
-    const rank = Number(sq[1]);
-    const light = ((8 - rank) + file) % 2 === 0;
-
-    obj.material.color.set(light ? "#dfc49b" : "#765038");
-
-    if (sq === selected) {
-      obj.material.color.set("#e8c34c");
-    }
-
-    if (legalTargets.includes(sq)) {
-      obj.material.color.set("#83b977");
-    }
+  squares.forEach(tile => {
+    const square = tile.userData.square;
+    const baseColor = ("abcdefgh".indexOf(square[0]) + Number(square[1]) - 1) % 2 === 0
+      ? "#dfcba6" : "#74513a";
+    let color = baseColor;
+    if (square === selectedSquare) color = "#d5aa50";
+    else if (legalTargets.includes(square)) color = "#91a76b";
+    tile.material.color.set(color);
   });
 }
 
-// ---------- BOARD INTERACTION ----------
+function animate() {
+  requestAnimationFrame(animate);
+  if (renderer && scene && camera) renderer.render(scene, camera);
+}
+
+function resizeRenderer() {
+  if (!renderer) return;
+  const box = $("board3d").getBoundingClientRect();
+  if (!box.width || !box.height) return;
+  renderer.setSize(box.width, box.height, false);
+  camera.aspect = box.width / box.height;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resizeRenderer);
 
 function onBoardClick(event) {
-  if (thinking) return;
   if ($("gameScreen").classList.contains("hidden")) return;
-  if (pendingPromotion) return;
-
-  if (online && socket?.connected && myColor !== chess.turn()) return;
-  if (mode === "computer" && chess.turn() === "b") return;
+  if (aiThinking) return;
+  if (online && chess.turn() !== myColor) return;
 
   const rect = renderer.domElement.getBoundingClientRect();
-
-  pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-  pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-
-  raycaster.setFromCamera(pointer, camera);
-
-  const hits = raycaster.intersectObjects(
-    [...boardObjects, ...pieceObjects],
-    true
+  const mouse = new THREE.Vector2(
+    ((event.clientX - rect.left) / rect.width) * 2 - 1,
+    -((event.clientY - rect.top) / rect.height) * 2 + 1
   );
-
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects([...squares, ...pieceMeshes], true);
   if (!hits.length) return;
 
-  let square = null;
-
-  for (const hit of hits) {
-    let object = hit.object;
-
-    while (object) {
-      if (object.userData.square) {
-        square = object.userData.square;
-        break;
-      }
-      object = object.parent;
-    }
-
-    if (square) break;
-  }
-
-  if (square) handleSquare(square);
+  let obj = hits[0].object;
+  while (obj && !obj.userData.square && obj.parent) obj = obj.parent;
+  const square = obj?.userData?.square;
+  if (!square) return;
+  handleSquare(square);
 }
 
 function handleSquare(square) {
   const piece = chess.get(square);
-
-  if (!selected) {
-    if (piece && piece.color === chess.turn()) {
-      selectSquare(square);
+  if (selectedSquare) {
+    const possible = chess.moves({ square: selectedSquare, verbose: true })
+      .find(m => m.to === square);
+    if (possible) {
+      if (possible.flags.includes("p")) {
+        pendingPromotion = { from: selectedSquare, to: square };
+        $("promotionModal").classList.remove("hidden");
+        return;
+      }
+      makeMove(selectedSquare, square);
+      return;
     }
-    return;
   }
 
   if (piece && piece.color === chess.turn()) {
-    selectSquare(square);
-    return;
+    selectedSquare = square;
+    legalTargets = chess.moves({ square, verbose: true }).map(m => m.to);
+  } else {
+    selectedSquare = null;
+    legalTargets = [];
   }
-
-  const moves = chess.moves({
-    square: selected,
-    verbose: true
-  }).filter(m => m.to === square);
-
-  if (!moves.length) {
-    clearSelection();
-    return;
-  }
-
-  const promotion = moves.find(m => m.promotion);
-
-  if (promotion) {
-    pendingPromotion = {
-      from: selected,
-      to: square
-    };
-
-    $("promotionModal").classList.remove("hidden");
-    return;
-  }
-
-  performMove(selected, square);
-}
-
-function selectSquare(square) {
-  selected = square;
-
-  legalTargets = chess.moves({
-    square,
-    verbose: true
-  }).map(m => m.to);
-
   updateHighlights();
 }
 
-function clearSelection() {
-  selected = null;
-  legalTargets = [];
-  updateHighlights();
-}
+document.querySelectorAll(".promotion-options button").forEach(button => {
+  button.addEventListener("click", () => {
+    const type = button.dataset.piece;
+    $("promotionModal").classList.add("hidden");
+    if (!pendingPromotion) return;
+    makeMove(pendingPromotion.from, pendingPromotion.to, type);
+    pendingPromotion = null;
+  });
+});
 
-// ---------- GAME LOGIC ----------
-
-function performMove(from, to, promotion = "q") {
+function makeMove(from, to, promotion = "q") {
   try {
-    const move = chess.move({
-      from,
-      to,
-      promotion
-    });
-
+    const before = chess.get(to);
+    if (online) {
+      socket.emit("make-move", { room: currentRoom, from, to, promotion });
+      selectedSquare = null;
+      legalTargets = [];
+      updateHighlights();
+      return;
+    }
+    const move = chess.move({ from, to, promotion });
     if (!move) return;
-
-    clearSelection();
-    renderPieces();
-    updateGameUI();
-
-    if (online && socket?.connected) {
-      socket.emit("make-move", {
-        from,
-        to,
-        promotion
-      });
-    } else {
-      checkGameOver();
-
-      if (mode === "computer" &&
-          !chess.isGameOver() &&
-          chess.turn() === "b") {
+    afterMove(move);
+    if (mode === "computer" && !chess.isGameOver()) {
+      aiThinking = true;
+      $("statusMessage").textContent = "Kompyuter o‘ylamoqda...";
+      setTimeout(() => {
         computerMove();
-      }
+        aiThinking = false;
+      }, 500);
     }
   } catch (error) {
-    console.error(error);
+    console.warn(error);
   }
 }
 
-function evaluate(position) {
-  if (position.isCheckmate()) {
-    return position.turn() === "w" ? -100000 : 100000;
+function afterMove(move) {
+  playWoodSound(move.captured ? "capture" : "move");
+  selectedSquare = null;
+  legalTargets = [];
+  renderPieces();
+  addHistory(move);
+  if (chess.isCheck()) {
+    $("statusMessage").textContent = "Shohga shax!";
+    playWoodSound("capture");
+  } else {
+    $("statusMessage").textContent = "Yurish bajarildi";
   }
-
-  if (position.isDraw()) return 0;
-
-  let score = 0;
-
-  for (const row of position.board()) {
-    for (const piece of row) {
-      if (!piece) continue;
-
-      const value = pieceValues[piece.type] || 0;
-      score += piece.color === "w" ? value : -value;
-    }
-  }
-
-  return score;
-}
-
-function minimax(position, depth, alpha, beta) {
-  if (depth === 0 || position.isGameOver()) {
-    return evaluate(position);
-  }
-
-  const moves = position.moves({ verbose: true });
-
-  if (position.turn() === "b") {
-    let best = Infinity;
-
-    for (const m of moves) {
-      position.move({
-        from: m.from,
-        to: m.to,
-        promotion: m.promotion || "q"
-      });
-
-      const score = minimax(position, depth - 1, alpha, beta);
-      position.undo();
-
-      best = Math.min(best, score);
-      beta = Math.min(beta, best);
-
-      if (beta <= alpha) break;
-    }
-
-    return best;
-  }
-
-  let best = -Infinity;
-
-  for (const m of moves) {
-    position.move({
-      from: m.from,
-      to: m.to,
-      promotion: m.promotion || "q"
-    });
-
-    const score = minimax(position, depth - 1, alpha, beta);
-    position.undo();
-
-    best = Math.max(best, score);
-    alpha = Math.max(alpha, best);
-
-    if (beta <= alpha) break;
-  }
-
-  return best;
+  checkGameOver();
 }
 
 function computerMove() {
-  thinking = true;
+  if (chess.isGameOver()) return;
+  const moves = chess.moves({ verbose: true });
+  if (!moves.length) return;
+  let best = null;
+  let bestScore = Infinity;
 
-  $("gameStatus").textContent = "Kompyuter o'ylamoqda...";
-
-  setTimeout(() => {
-    if (chess.isGameOver()) {
-      thinking = false;
-      return;
+  for (const move of moves) {
+    chess.move(move);
+    const score = evaluateBoard();
+    chess.undo();
+    const adjusted = score + Math.random() * 12;
+    if (adjusted < bestScore) {
+      bestScore = adjusted;
+      best = move;
     }
-
-    const moves = chess.moves({ verbose: true });
-
-    let bestMove = null;
-    let bestScore = Infinity;
-
-    for (const m of moves) {
-      chess.move({
-        from: m.from,
-        to: m.to,
-        promotion: m.promotion || "q"
-      });
-
-      const score = minimax(chess, aiDepth - 1, -Infinity, Infinity);
-      chess.undo();
-
-      if (score < bestScore) {
-        bestScore = score;
-        bestMove = m;
-      }
-    }
-
-    if (bestMove) {
-      chess.move({
-        from: bestMove.from,
-        to: bestMove.to,
-        promotion: bestMove.promotion || "q"
-      });
-    }
-
-    thinking = false;
-    renderPieces();
-    updateGameUI();
-    checkGameOver();
-  }, 300);
+  }
+  if (best) {
+    const move = chess.move(best);
+    afterMove(move);
+  }
 }
 
-// ---------- GAME UI ----------
-
-function updateGameUI() {
-  const turn = chess.turn();
-
-  $("turnName").textContent = turn === "w" ? "Oq" : "Qora";
-
-  $("myTurn").classList.toggle(
-    "active",
-    online ? turn === myColor : turn === "w"
-  );
-
-  $("opponentTurn").classList.toggle(
-    "active",
-    online ? turn !== myColor : turn === "b"
-  );
-
-  const status = chess.isCheckmate()
-    ? "SHAXMAT. MOT!"
-    : chess.isCheck()
-      ? "SHAX!"
-      : chess.isDraw()
-        ? "DURANG"
-        : turn === "w"
-          ? "Oq yurishi kerak"
-          : "Qora yurishi kerak";
-
-  $("gameStatus").textContent = status;
-
-  const history = chess.history();
-
-  if (!history.length) {
-    $("moveHistory").textContent = "Hali yurishlar yo'q";
-  } else {
-    let html = "";
-
-    for (let i = 0; i < history.length; i += 2) {
-      html += `
-        <div class="history-row">
-          <span class="history-number">${i / 2 + 1}.</span>
-          <span>${history[i] || ""}</span>
-          <span>${history[i + 1] || ""}</span>
-        </div>
-      `;
+function evaluateBoard() {
+  let score = 0;
+  const board = chess.board();
+  for (const row of board) {
+    for (const p of row) {
+      if (p) score += (p.color === "w" ? 1 : -1) * pieceValues[p.type];
     }
-
-    $("moveHistory").innerHTML = html;
-    $("moveHistory").scrollTop = $("moveHistory").scrollHeight;
   }
+  return score;
+}
 
-  if (online) {
-    $("myName").textContent = playerName();
-    $("opponentName").textContent = "Raqib";
-    $("myLabel").textContent = myColor === "w" ? "Oq donalar" : "Qora donalar";
-    $("opponentLabel").textContent = myColor === "w" ? "Qora donalar" : "Oq donalar";
+function addHistory(move) {
+  const history = $("moveHistory");
+  const moves = chess.history();
+  const rows = [];
+  for (let i = 0; i < moves.length; i += 2) {
+    rows.push(`<div class="history-row"><span>${i / 2 + 1}.</span><span>${moves[i] || ""}</span><span>${moves[i + 1] || ""}</span></div>`);
   }
+  history.innerHTML = rows.join("") || '<div class="empty-history">Hozircha yurishlar yo‘q</div>';
+  history.scrollTop = history.scrollHeight;
+}
+
+function updateGameInfo() {
+  const whiteTurn = chess.turn() === "w";
+  $("turnPiece").textContent = whiteTurn ? "♙" : "♟";
+  $("turnText").textContent = whiteTurn ? "Oq donalar yuradi" : "Qora donalar yuradi";
+  $("turnSub").textContent = online
+    ? (chess.turn() === myColor ? "Sizning navbatingiz" : "Raqib yurmoqda")
+    : (mode === "computer" && !whiteTurn ? "Kompyuter yurmoqda" : "Navbat sizda");
+
+  const whitePieces = [];
+  const blackPieces = [];
+  const symbols = { p:"♟", n:"♞", b:"♝", r:"♜", q:"♛" };
+  const initial = { p:8, n:2, b:2, r:2, q:1 };
+  const counts = { w:{}, b:{} };
+  chess.board().flat().forEach(p => { if (p) counts[p.color][p.type] = (counts[p.color][p.type] || 0) + 1; });
+
+  for (const type of Object.keys(initial)) {
+    for (let i = counts.w[type] || 0; i < initial[type]; i++) whitePieces.push(symbols[type]);
+    for (let i = counts.b[type] || 0; i < initial[type]; i++) blackPieces.push(symbols[type]);
+  }
+  $("whiteCaptured").textContent = blackPieces.join("");
+  $("blackCaptured").textContent = whitePieces.join("");
 }
 
 function checkGameOver() {
   if (!chess.isGameOver()) return;
-
-  let title = "O'yin tugadi";
-  let text = "Durang!";
-
+  playEndSound();
+  let title = "Durang!";
+  let text = "O‘yin durang bilan yakunlandi.";
   if (chess.isCheckmate()) {
-    title = "SHAXMAT!";
-    text = chess.turn() === "w"
-      ? "Qora g'olib bo'ldi!"
-      : "Oq g'olib bo'ldi!";
+    const winner = chess.turn() === "w" ? "Qora" : "Oq";
+    title = winner + " g‘alaba qozondi!";
+    text = "Shoh mot qilindi.";
   } else if (chess.isStalemate()) {
-    text = "Pat! O'yin durang bilan yakunlandi.";
-  } else if (chess.isThreefoldRepetition()) {
-    text = "Uch marta takrorlanish. Durang.";
-  } else if (chess.isInsufficientMaterial()) {
-    text = "Donalar yetarli emas. Durang.";
-  } else if (chess.isDraw()) {
-    text = "Durang!";
+    text = "Pat holati. O‘yin durang.";
+  } else if (chess.isThreefold repetition()) {
+    text = "Bir xil pozitsiya uch marta takrorlandi.";
   }
-
-  $("gameOverTitle").textContent = title;
-  $("gameOverText").textContent = text;
-  $("gameOverModal").classList.remove("hidden");
+  $("resultTitle").textContent = title;
+  $("resultText").textContent = text;
+  $("resultModal").classList.remove("hidden");
 }
 
-function startGame(selectedMode) {
-  mode = selectedMode;
+function showGame(newMode) {
+  mode = newMode;
   online = false;
-  roomCode = "";
-  myColor = "w";
-  thinking = false;
-
-  chess = new Chess();
-  clearSelection();
-
-  $("modeName").textContent = {
-    computer: "Kompyuter",
-    local: "2 kishi",
-    online: "Online"
-  }[mode];
-
-  $("currentRoom").textContent = "---";
-  $("myName").textContent = playerName();
-  $("opponentName").textContent =
-    mode === "computer" ? "Kompyuter" : "Ikkinchi o'yinchi";
-
-  $("myLabel").textContent = "Oq donalar";
-  $("opponentLabel").textContent = "Qora donalar";
-
-  $("gameOverModal").classList.add("hidden");
-  $("promotionModal").classList.add("hidden");
-
-  showScreen("gameScreen");
+  currentRoom = null;
+  chess.reset();
+  selectedSquare = null;
+  legalTargets = [];
+  aiThinking = false;
+  $("homeScreen").classList.add("hidden");
+  $("gameScreen").classList.remove("hidden");
+  $("gameModeTitle").textContent = newMode === "computer" ? "Kompyuter bilan o‘yin" : "Ikki kishilik o‘yin";
+  $("roomLabel").textContent = "";
+  $("opponentName").textContent = newMode === "computer" ? "Kompyuter" : "Ikkinchi o‘yinchi";
+  $("myName").textContent = window.CHESS_USER?.name || "Siz";
+  $("opponentStatus").textContent = "Qora donalar";
+  $("myStatus").textContent = "Oq donalar";
+  $("moveHistory").innerHTML = '<div class="empty-history">Hozircha yurishlar yo‘q</div>';
+  $("statusMessage").textContent = "O‘yin boshlandi";
   renderPieces();
-  updateGameUI();
+  setTimeout(resizeRenderer, 50);
 }
 
-// ---------- PROMOTION ----------
+function backHome() {
+  $("gameScreen").classList.add("hidden");
+  $("homeScreen").classList.remove("hidden");
+  $("resultModal").classList.add("hidden");
+  if (online && socket) socket.emit("leave-room", { room: currentRoom });
+  online = false;
+  currentRoom = null;
+}
 
-document.querySelectorAll("[data-piece]").forEach(button => {
-  button.addEventListener("click", () => {
-    if (!pendingPromotion) return;
-
-    const promotion = button.dataset.piece;
-
-    const move = pendingPromotion;
-    pendingPromotion = null;
-
-    $("promotionModal").classList.add("hidden");
-
-    performMove(move.from, move.to, promotion);
-  });
-});
-
-// ---------- SOCKET.IO ONLINE ----------
-
-function connectOnline() {
-  if (!window.CHESS_USER?.isTelegram ||
-      !window.CHESS_USER?.initData) {
-    message("Online o'yin uchun Telegram Mini App orqali kiring.");
-    return false;
-  }
-
-  if (socket?.connected) return true;
-
+function connectSocket() {
+  if (socket?.connected) return socket;
   const url = window.CHESS_SERVER_URL;
-
   if (!url || url.includes("YOUR-CHESS-SERVER")) {
-    message("Avval Render server manzilini telegram.js fayliga yozing.");
-    return false;
+    $("onlineMessage").textContent = "Avval telegram.js faylida Render server manzilini kiriting.";
+    return null;
   }
-
-  if (socket) socket.disconnect();
-
-  socket = window.io(url, {
-    auth: {
-      initData: window.CHESS_USER.initData
-    },
+  socket = io(url, {
     transports: ["websocket", "polling"],
-    reconnection: true
-  });
-
-  socket.on("connect", () => {
-    message("Serverga ulandingiz.");
-  });
-
-  socket.on("connect_error", error => {
-    message("Ulanish xatosi: " + error.message);
-  });
-
-  socket.on("profile", user => {
-    if (user.name) {
-      $("userName").textContent = user.name;
+    auth: {
+      initData: window.CHESS_USER?.initData || "",
+      user: {
+        id: window.CHESS_USER?.id || "guest",
+        name: window.CHESS_USER?.name || "Mehmon"
+      }
     }
   });
 
+  socket.on("connect_error", err => {
+    $("onlineMessage").textContent = "Serverga ulanib bo‘lmadi: " + err.message;
+  });
   socket.on("room-created", data => {
-    roomCode = data.code;
-    myColor = data.color;
-
-    $("displayRoomCode").textContent = roomCode;
-    $("currentRoom").textContent = roomCode;
-
-    showScreen("waitingScreen");
+    currentRoom = data.room;
+    $("roomCodeText").textContent = data.room;
+    $("roomCodeBox").classList.remove("hidden");
+    $("onlineMessage").textContent = "Do‘stingiz xona kodini kiritishini kuting...";
   });
-
-  socket.on("match-waiting", () => {
-    message("Raqib qidirilmoqda...");
+  socket.on("waiting", () => {
+    $("onlineMessage").textContent = "Raqib qidirilmoqda...";
   });
-
   socket.on("game-start", data => {
+    currentRoom = data.room;
     online = true;
-    roomCode = data.code;
-
-    const me = data.players.find(p => p.id === window.CHESS_USER.id);
-    const opponent = data.players.find(p => p.id !== window.CHESS_USER.id);
-
-    if (!me) {
-      message("O'yinchi aniqlanmadi.");
-      return;
-    }
-
-    myColor = me.color;
-
+    mode = "online";
+    myColor = data.color;
     chess.load(data.fen);
-
-    $("myName").textContent = me.name;
-    $("opponentName").textContent = opponent?.name || "Raqib";
-
-    $("myLabel").textContent = myColor === "w" ? "Oq donalar" : "Qora donalar";
-    $("opponentLabel").textContent = myColor === "w" ? "Qora donalar" : "Oq donalar";
-
-    $("modeName").textContent = "Online";
-    $("currentRoom").textContent = roomCode;
-
-    $("gameOverModal").classList.add("hidden");
-
-    showScreen("gameScreen");
+    $("onlineModal").classList.add("hidden");
+    $("homeScreen").classList.add("hidden");
+    $("gameScreen").classList.remove("hidden");
+    $("gameModeTitle").textContent = "Onlayn shaxmat";
+    $("roomLabel").textContent = "Xona: " + data.room;
+    $("myName").textContent = window.CHESS_USER?.name || "Siz";
+    $("opponentName").textContent = data.opponentName || "Raqib";
+    $("myStatus").textContent = myColor === "w" ? "Oq donalar" : "Qora donalar";
+    $("opponentStatus").textContent = myColor === "w" ? "Qora donalar" : "Oq donalar";
     renderPieces();
-    updateGameUI();
+    $("moveHistory").innerHTML = '<div class="empty-history">O‘yin boshlandi</div>';
+    setTimeout(resizeRenderer, 50);
   });
-
   socket.on("move-made", data => {
-    try {
-      chess.load(data.fen);
-      clearSelection();
-      renderPieces();
-      updateGameUI();
-
-      if (data.gameOver) checkGameOver();
-    } catch (error) {
-      console.error("Server position error:", error);
-    }
+    chess.load(data.fen);
+    const move = data.move;
+    playWoodSound(move?.captured ? "capture" : "move");
+    selectedSquare = null;
+    legalTargets = [];
+    renderPieces();
+    if (move) addHistory(move);
+    checkGameOver();
   });
-
   socket.on("opponent-left", () => {
-    $("gameStatus").textContent = "Raqib o'yinni tark etdi.";
-    $("gameOverTitle").textContent = "Raqib chiqib ketdi";
-    $("gameOverText").textContent = "Online o'yin to'xtatildi.";
-    $("gameOverModal").classList.remove("hidden");
-    online = false;
+    $("statusMessage").textContent = "Raqib o‘yinni tark etdi.";
   });
-
-  socket.on("game-error", error => {
-    message(error);
-    $("gameStatus").textContent = error;
+  socket.on("server-error", data => {
+    $("onlineMessage").textContent = data.message || "Xatolik yuz berdi.";
   });
-
-  return true;
+  return socket;
 }
 
-// ---------- MENU EVENTS ----------
+function showOnlineModal() {
+  $("onlineModal").classList.remove("hidden");
+  $("onlineMessage").textContent = "";
+  $("roomCodeBox").classList.add("hidden");
+}
 
-document.querySelectorAll("[data-mode]").forEach(button => {
-  button.addEventListener("click", () => {
-    const selectedMode = button.dataset.mode;
+$("playComputer").addEventListener("click", () => showGame("computer"));
+$("playLocal").addEventListener("click", () => showGame("local"));
+$("playOnline").addEventListener("click", showOnlineModal);
+$("playPrivate").addEventListener("click", showOnlineModal);
+$("closeOnline").addEventListener("click", () => $("onlineModal").classList.add("hidden"));
+$("backHome").addEventListener("click", backHome);
+$("restartGame").addEventListener("click", () => {
+  if (online) {
+    $("statusMessage").textContent = "Onlayn o‘yinni qayta boshlash uchun yangi xona oching.";
+    return;
+  }
+  showGame(mode);
+});
+$("flipBoard").addEventListener("click", () => {
+  flipped = !flipped;
+  camera.position.set(flipped ? -7.7 : 7.7, 9.5, flipped ? -10.5 : 10.5);
+  camera.lookAt(0, 0, 0);
+  renderPieces();
+});
+$("resignGame").addEventListener("click", () => {
+  $("resultTitle").textContent = "O‘yin yakunlandi";
+  $("resultText").textContent = "Siz o‘yinni yakunladingiz.";
+  $("resultModal").classList.remove("hidden");
+});
+$("resultRestart").addEventListener("click", () => {
+  $("resultModal").classList.add("hidden");
+  if (online) backHome();
+  else showGame(mode);
+});
+$("resultHome").addEventListener("click", backHome);
 
-    if (selectedMode === "online") {
-      showScreen("onlineMenu");
-      message("");
-    } else {
-      startGame(selectedMode);
-    }
-  });
+$("randomMatch").addEventListener("click", () => {
+  const s = connectSocket();
+  if (s) {
+    $("onlineMessage").textContent = "Raqib qidirilmoqda...";
+    s.emit("random-match");
+  }
+});
+$("createRoom").addEventListener("click", () => {
+  const s = connectSocket();
+  if (s) s.emit("create-room");
+});
+$("joinRoom").addEventListener("click", () => {
+  const code = prompt("Xona kodini kiriting:");
+  if (!code) return;
+  const s = connectSocket();
+  if (s) s.emit("join-room", { room: code.trim().toUpperCase() });
+});
+$("copyRoomCode").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("roomCodeText").textContent);
+    $("onlineMessage").textContent = "Xona kodi nusxalandi!";
+  } catch {
+    $("onlineMessage").textContent = "Kodni qo‘lda nusxalang.";
+  }
 });
 
-$("onlineBack").onclick = () => showScreen("mainMenu");
-$("waitingBack").onclick = () => {
-  if (socket?.connected) socket.emit("leave-room");
-  online = false;
-  showScreen("onlineMenu");
-};
-
-$("createRoom").onclick = () => {
-  if (!connectOnline()) return;
-
-  message("Xona yaratilmoqda...");
-  socket.emit("create-room");
-};
-
-$("joinRoom").onclick = () => {
-  const code = $("roomCode").value.trim().toUpperCase();
-
-  if (code.length !== 6) {
-    message("6 belgidan iborat xona kodini kiriting.");
-    return;
-  }
-
-  if (!connectOnline()) return;
-
-  message("Xonaga ulanmoqda...");
-  socket.emit("join-room", code);
-};
-
-$("quickMatch").onclick = () => {
-  if (!connectOnline()) return;
-
-  message("Tasodifiy raqib qidirilmoqda...");
-  socket.emit("quick-match");
-};
-
-$("copyRoom").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(roomCode);
-    $("copyRoom").textContent = "Nusxalandi ✓";
-  } catch {
-    $("copyRoom").textContent = roomCode;
-  }
-};
-
-$("gameBack").onclick = () => {
-  if (online && socket?.connected) {
-    socket.emit("leave-room");
-  }
-
-  online = false;
-  thinking = false;
-  showScreen("mainMenu");
-};
-
-$("restartGame").onclick = () => {
-  if (online) {
-    alert("Online o'yinni qayta boshlash uchun yangi xona yarating.");
-    return;
-  }
-
-  startGame(mode);
-};
-
-$("undoMove").onclick = () => {
-  if (online || thinking) return;
-
-  chess.undo();
-
-  if (mode === "computer" && chess.turn() === "b") {
-    chess.undo();
-  }
-
-  clearSelection();
-  renderPieces();
-  updateGameUI();
-};
-
-$("flipBoard").onclick = () => {
-  flipped = !flipped;
-  camera.rotation.z += Math.PI;
-  renderPieces();
-};
-
-$("playAgain").onclick = () => {
-  $("gameOverModal").classList.add("hidden");
-
-  if (online) {
-    online = false;
-    showScreen("onlineMenu");
-  } else {
-    startGame(mode);
-  }
-};
-
-$("closeGameOver").onclick = () => {
-  $("gameOverModal").classList.add("hidden");
-};
-
-// ---------- START ----------
-
-initialize3D();
-startGame("computer");
+setupSoundControls();
+createScene();
+renderPieces();
