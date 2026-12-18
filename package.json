@@ -1,8 +1,10 @@
 
 {
-  "name": "3d-chess-server",
+  "name": "3d-chess",
   "version": "1.0.0",
+  "description": "3D Chess with Telegram and online multiplayer",
   "type": "module",
+  "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js"
@@ -12,5 +14,8 @@
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "socket.io": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
