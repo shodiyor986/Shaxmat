@@ -154,7 +154,7 @@ function createScene() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color("#101827");
 
-  camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+  camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
   camera.position.set(0, 15, 0.001);
   camera.up.set(0, 0, -1);
   camera.lookAt(0, 0, 0);
@@ -214,11 +214,11 @@ function createScene() {
 
 function createBoard() {
   const base = new THREE.Mesh(
-    new THREE.BoxGeometry(8.25, 0.32, 8.25),
+    new THREE.BoxGeometry(8.55, 0.34, 8.55),
     new THREE.MeshStandardMaterial({
-      color: "#4a3020",
-      roughness: 0.38,
-      metalness: 0.12
+      color: "#080a0b",
+      roughness: 0.19,
+      metalness: 0.42
     })
   );
 
@@ -228,11 +228,11 @@ function createBoard() {
   boardGroup.add(base);
 
   const edge = new THREE.Mesh(
-    new THREE.BoxGeometry(8.08, 0.12, 8.08),
+    new THREE.BoxGeometry(8.25, 0.13, 8.25),
     new THREE.MeshStandardMaterial({
-      color: "#bd8b4a",
-      roughness: 0.35,
-      metalness: 0.45
+      color: "#242829",
+      roughness: 0.22,
+      metalness: 0.58
     })
   );
 
@@ -246,8 +246,8 @@ function createBoard() {
       const light = (rank + file) % 2 === 0;
 
       const material = new THREE.MeshStandardMaterial({
-        color: light ? "#dfcba6" : "#74513a",
-        roughness: light ? 0.72 : 0.55
+        color: light ? "#c9ccca" : "#111416",
+        roughness: light ? 0.48 : 0.28
       });
 
       const tile = new THREE.Mesh(tileGeo, material);
@@ -267,15 +267,15 @@ function makePiece(type, color) {
   const isWhite = color === "w";
 
   const mat = new THREE.MeshStandardMaterial({
-    color: isWhite ? "#eadbbd" : "#242a35",
-    roughness: isWhite ? 0.27 : 0.34,
-    metalness: isWhite ? 0.16 : 0.3
+    color: isWhite ? "#f0eee6" : "#080a0c",
+    roughness: isWhite ? 0.23 : 0.16,
+    metalness: isWhite ? 0.04 : 0.22
   });
 
   const gold = new THREE.MeshStandardMaterial({
-    color: isWhite ? "#c99a52" : "#9a7746",
-    metalness: 0.65,
-    roughness: 0.25
+    color: isWhite ? "#e7e5dc" : "#171a1c",
+    metalness: isWhite ? 0.03 : 0.18,
+    roughness: isWhite ? 0.25 : 0.18
   });
 
   function cylinder(r1, r2, h, y, material = mat) {
@@ -453,8 +453,8 @@ function updateHighlights() {
 
     const baseColor =
       ("abcdefgh".indexOf(square[0]) + Number(square[1]) - 1) % 2 === 0
-        ? "#dfcba6"
-        : "#74513a";
+        ? "#c9ccca"
+        : "#111416";
 
     let color = baseColor;
 
@@ -485,7 +485,12 @@ function resizeRenderer() {
 
   renderer.setSize(box.width, box.height, false);
 
-  camera.aspect = box.width / box.height;
+  const aspect = box.width / box.height;
+  const view = 4.85;
+  camera.left = -view * aspect;
+  camera.right = view * aspect;
+  camera.top = view;
+  camera.bottom = -view;
   camera.updateProjectionMatrix();
 }
 
@@ -1021,11 +1026,7 @@ $("restartGame").addEventListener("click", () => {
 $("flipBoard").addEventListener("click", () => {
   flipped = !flipped;
 
-  camera.position.set(
-    0,
-    15,
-    0.001
-  );
+  camera.position.set(0, 15, 0.001);
   camera.up.set(0, 0, -1);
   camera.lookAt(0, 0, 0);
 
