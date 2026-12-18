@@ -914,6 +914,7 @@ function connectSocket() {
     $("roomCodeBox").classList.remove("hidden");
     $("onlineMessage").textContent =
       "Do‘stingiz xona kodini kiritishini kuting...";
+    requestAnimationFrame(syncModePanelHeight);
   });
   socket.on("waiting", () => {
     $("onlineMessage").textContent = "Raqib qidirilmoqda...";
@@ -962,6 +963,19 @@ function connectSocket() {
   return socket;
 }
 
+function syncModePanelHeight() {
+  const viewport = $("modePanelViewport");
+  const heroCopy = $("homeActionsPane").closest(".hero-copy");
+  const activePane = heroCopy.classList.contains("online-mode")
+    ? $("onlineActionsPane")
+    : $("homeActionsPane");
+
+  if (!viewport || !activePane) return;
+  // Read the natural content height even while the pane is translated off-screen.
+  const targetHeight = Math.ceil(activePane.scrollHeight + 4);
+  viewport.style.height = targetHeight + "px";
+}
+
 // O‘YIN TUGMALARI
 
 $("playComputer").addEventListener("click", () => {
@@ -977,12 +991,15 @@ $("playOnline").addEventListener("click", () => {
   $("onlineMessage").textContent = "";
   $("joinCodeBox").classList.add("hidden");
   $("roomCodeBox").classList.add("hidden");
+  requestAnimationFrame(syncModePanelHeight);
 });
 
 $("backToHomeActions").addEventListener("click", () => {
   $("homeActionsPane").closest(".hero-copy").classList.remove("online-mode");
   $("onlineMessage").textContent = "";
   $("joinCodeBox").classList.add("hidden");
+  $("roomCodeBox").classList.add("hidden");
+  requestAnimationFrame(syncModePanelHeight);
 });
 
 $("backHome").addEventListener("click", backHome);
@@ -1051,6 +1068,7 @@ $("joinRoom").addEventListener("click", () => {
   $("joinCodeInput").value = "";
   $("onlineMessage").textContent =
     "Do‘stingiz yuborgan 6 xonali kodni kiriting.";
+  requestAnimationFrame(syncModePanelHeight);
   $("joinCodeInput").focus();
 });
 
@@ -1103,6 +1121,11 @@ $("joinCodeInput").addEventListener("input", event => {
 $("joinCodeInput").addEventListener("keydown", event => {
   if (event.key === "Enter") $("submitJoinCode").click();
 });
+
+window.addEventListener("resize", () => {
+  requestAnimationFrame(syncModePanelHeight);
+});
+requestAnimationFrame(syncModePanelHeight);
 
 $("copyRoomCode").addEventListener("click", async () => {
   try {
