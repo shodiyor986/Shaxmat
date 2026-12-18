@@ -1514,3 +1514,39 @@ button { position:relative; }
     font-size:clamp(28px,8vw,46px);
   }
 }
+
+
+/* MOBILE CACHE-BUSTED 2D PIECE OVERRIDES */
+@media screen and (max-width: 680px) {
+  #gameScreen:not(.hidden) #board3d #pieceOverlay {
+    position:absolute !important;
+    display:grid !important;
+    visibility:visible !important;
+    opacity:1 !important;
+    z-index:50 !important;
+    inset:0 !important;
+    width:100% !important;
+    height:100% !important;
+    pointer-events:none !important;
+    grid-template-columns:repeat(8,minmax(0,1fr)) !important;
+    grid-template-rows:repeat(8,minmax(0,1fr)) !important;
+  }
+  #gameScreen:not(.hidden) #board3d #pieceOverlay .piece-2d {
+    display:flex !important;
+    visibility:visible !important;
+    opacity:1 !important;
+    align-items:center !important;
+    justify-content:center !important;
+    font-size:clamp(27px,7.8vw,45px) !important;
+  }
+  #gameScreen:not(.hidden) #board3d #pieceOverlay .white-piece {
+    color:#dce2e8 !important;
+    -webkit-text-fill-color:#dce2e8 !important;
+    -webkit-text-stroke:1px #737d88 !important;
+  }
+  #gameScreen:not(.hidden) #board3d #pieceOverlay .black-piece {
+    color:#d6a83e !important;
+    -webkit-text-fill-color:#d6a83e !important;
+    -webkit-text-stroke:1px #76551b !important;
+  }
+}
