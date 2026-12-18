@@ -155,7 +155,8 @@ function createScene() {
   scene.background = new THREE.Color("#101827");
 
   camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
-  camera.position.set(6.2, 7.8, 8.5);
+  camera.position.set(0, 15, 0.001);
+  camera.up.set(0, 0, -1);
   camera.lookAt(0, 0, 0);
 
   renderer = new THREE.WebGLRenderer({
@@ -1021,11 +1022,11 @@ $("flipBoard").addEventListener("click", () => {
   flipped = !flipped;
 
   camera.position.set(
-    flipped ? -6.2 : 6.2,
-    7.8,
-    flipped ? -8.5 : 8.5
+    0,
+    15,
+    0.001
   );
-
+  camera.up.set(0, 0, -1);
   camera.lookAt(0, 0, 0);
 
   renderPieces();
