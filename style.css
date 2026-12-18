@@ -186,3 +186,152 @@ button:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 3px
   .sound-control { padding:5px; }
   #volumeSlider { width:42px; }
 }
+
+/* ===== FULL-SCREEN CHESS BOARD ===== */
+.app-shell:has(#gameScreen:not(.hidden)) {
+  max-width: none;
+  width: 100%;
+  min-height: 100dvh;
+  padding: 0 16px;
+}
+.app-shell:has(#gameScreen:not(.hidden)) .topbar,
+.app-shell:has(#gameScreen:not(.hidden)) .site-footer {
+  display: none;
+}
+.app-shell:has(#gameScreen:not(.hidden)) main {
+  width: 100%;
+}
+.game-screen:not(.hidden) {
+  width: 100%;
+  min-height: 100dvh;
+  padding: 10px 0 14px;
+}
+.game-screen:not(.hidden) .game-heading {
+  margin-bottom: 10px;
+}
+.game-screen:not(.hidden) .game-layout {
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  gap: 18px;
+  align-items: center;
+}
+.game-screen:not(.hidden) .board-panel {
+  width: min(100%, calc(100dvh - 130px));
+  max-width: none;
+}
+.game-screen:not(.hidden) .board-frame {
+  width: 100%;
+}
+.game-screen:not(.hidden) .board3d {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  touch-action: manipulation;
+}
+.game-screen:not(.hidden) .board3d canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  touch-action: manipulation;
+}
+.game-screen:not(.hidden) .board-coordinate {
+  font-size: clamp(11px, 1.2vw, 15px);
+}
+.game-screen:not(.hidden) .player-strip {
+  min-height: 46px;
+  margin: 4px 0;
+}
+.game-screen:not(.hidden) .game-sidebar {
+  width: 100%;
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+}
+@media (max-width: 900px) {
+  .app-shell:has(#gameScreen:not(.hidden)) {
+    padding: 0 10px;
+  }
+  .game-screen:not(.hidden) .game-layout {
+    grid-template-columns: minmax(0, 1fr) 230px;
+    gap: 12px;
+  }
+  .game-screen:not(.hidden) .board-panel {
+    width: min(100%, calc(100dvh - 120px));
+  }
+}
+@media (max-width: 680px) {
+  .app-shell:has(#gameScreen:not(.hidden)) {
+    padding: 0 6px;
+  }
+  .game-screen:not(.hidden) {
+    padding-top: 6px;
+  }
+  .game-screen:not(.hidden) .game-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .game-screen:not(.hidden) .board-panel {
+    width: min(calc(100vw - 12px), calc(100dvh - 145px));
+    max-width: none;
+    margin: 0 auto;
+  }
+  .game-screen:not(.hidden) .board-frame {
+    padding: 8px 8px 20px 22px;
+  }
+  .game-screen:not(.hidden) .left-coordinates {
+    left: 2px;
+    top: 8px;
+    bottom: 20px;
+  }
+  .game-screen:not(.hidden) .bottom-coordinates {
+    left: 22px;
+    right: 8px;
+    bottom: 3px;
+  }
+  .game-screen:not(.hidden) .board-coordinate {
+    font-size: 11px;
+  }
+  .game-screen:not(.hidden) .player-strip {
+    min-height: 36px;
+    padding: 4px 8px;
+  }
+  .game-screen:not(.hidden) .player-avatar {
+    width: 28px;
+    height: 28px;
+    font-size: 21px;
+  }
+  .game-screen:not(.hidden) .game-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    width: 100%;
+    max-height: none;
+    gap: 7px;
+  }
+  .game-screen:not(.hidden) .side-card {
+    padding: 10px;
+  }
+  .game-screen:not(.hidden) .side-buttons {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
+  }
+  .game-screen:not(.hidden) .game-heading {
+    gap: 6px;
+    margin-bottom: 5px;
+  }
+  .game-screen:not(.hidden) .game-title {
+    order: 0;
+    width: auto;
+    flex: 1;
+  }
+  .game-screen:not(.hidden) .back-btn,
+  .game-screen:not(.hidden) .small-btn {
+    font-size: 10px;
+    padding: 7px 8px;
+  }
+}
+@media (max-width: 390px) {
+  .game-screen:not(.hidden) .board-panel {
+    width: min(calc(100vw - 8px), calc(100dvh - 150px));
+  }
+}
+
