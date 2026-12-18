@@ -962,13 +962,6 @@ function connectSocket() {
   return socket;
 }
 
-function showOnlineModal() {
-  $("onlineModal").classList.remove("hidden");
-  $("onlineMessage").textContent = "";
-  $("roomCodeBox").classList.add("hidden");
-  $("joinCodeBox").classList.add("hidden");
-}
-
 // O‘YIN TUGMALARI
 
 $("playComputer").addEventListener("click", () => {
@@ -979,11 +972,17 @@ $("playLocal").addEventListener("click", () => {
   showGame("local");
 });
 
-$("playOnline").addEventListener("click", showOnlineModal);
-$("playPrivate").addEventListener("click", showOnlineModal);
+$("playOnline").addEventListener("click", () => {
+  $("homeActionsPane").closest(".hero-copy").classList.add("online-mode");
+  $("onlineMessage").textContent = "";
+  $("joinCodeBox").classList.add("hidden");
+  $("roomCodeBox").classList.add("hidden");
+});
 
-$("closeOnline").addEventListener("click", () => {
-  $("onlineModal").classList.add("hidden");
+$("backToHomeActions").addEventListener("click", () => {
+  $("homeActionsPane").closest(".hero-copy").classList.remove("online-mode");
+  $("onlineMessage").textContent = "";
+  $("joinCodeBox").classList.add("hidden");
 });
 
 $("backHome").addEventListener("click", backHome);
