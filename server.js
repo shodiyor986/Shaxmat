@@ -1,402 +1,270 @@
 
-import express from "express";
-import http from "http";
-import cors from "cors";
-import crypto from "crypto";
-import { Server } from "socket.io";
-import { Chess } from "chess.js";
+const express = require("express");
+const http = require("http");
+const cors = require("cors");
+const crypto = require("crypto");
+const { Server } = require("socket.io");
+const { Chess } = require("chess.js");
 
 const app = express();
-const server = http.createServer(app);
-
-const PORT = process.env.PORT || 3000;
-const BOT_TOKEN = process.env.BOT_TOKEN;
-
-const FRONTEND_URL = process.env.FRONTEND_URL || "*";
-
-app.use(cors({ origin: FRONTEND_URL }));
 app.use(express.json());
 
+const allowedOrigins = (process.env.FRONTEND_URL || "")
+  .split(",")
+  .map(s => s.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    callback(new Error("CORS: bu manzilga ruxsat berilmagan"));
+  }
+}));
+
 app.get("/", (req, res) => {
-  res.json({
-    name: "3D Chess",
-    status: "online",
-    database: false
-  });
+  res.send("Royal Chess 3D server ishlayapti.");
 });
 
 app.get("/health", (req, res) => {
-  res.json({
-    status: "ok",
-    activeRooms: rooms.size,
-    waitingPlayers: queue.length
-  });
+  res.json({ status: "ok", service: "Royal Chess 3D" });
 });
 
+const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: FRONTEND_URL,
+    origin: allowedOrigins.length ? allowedOrigins : "*",
     methods: ["GET", "POST"]
   }
 });
 
-// Vaqtinchalik RAM xotirasi
 const rooms = new Map();
-const queue = new Map();
+const waitingPlayers = [];
 
-function verifyTelegram(initData) {
-  if (!BOT_TOKEN || !initData) return null;
+function verifyTelegramInitData(initData) {
+  const token = process.env.BOT_TOKEN;
+  if (!token) return true;
+  if (!initData) return false;
 
   try {
     const params = new URLSearchParams(initData);
-    const hash = params.get("hash");
-
-    if (!hash || !/^[a-f0-9]{64}$/i.test(hash)) {
-      return null;
-    }
+    const receivedHash = params.get("hash");
+    if (!receivedHash) return false;
 
     params.delete("hash");
-
     const dataCheckString = [...params.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, value]) => `${key}=${value}`)
       .join("\n");
 
-    const secret = crypto
+    const secretKey = crypto
       .createHmac("sha256", "WebAppData")
-      .update(BOT_TOKEN)
+      .update(token)
       .digest();
 
     const calculatedHash = crypto
-      .createHmac("sha256", secret)
+      .createHmac("sha256", secretKey)
       .update(dataCheckString)
       .digest("hex");
 
-    const received = Buffer.from(hash, "hex");
-    const expected = Buffer.from(calculatedHash, "hex");
+    const a = Buffer.from(calculatedHash, "hex");
+    const b = Buffer.from(receivedHash, "hex");
+    if (a.length !== b.length) return false;
+    if (!crypto.timingSafeEqual(a, b)) return false;
 
-    if (received.length !== expected.length ||
-        !crypto.timingSafeEqual(received, expected)) {
-      return null;
-    }
+    const authDate = Number(params.get("auth_date") || 0);
+    if (!authDate || Date.now() / 1000 - authDate > 86400) return false;
 
-    const authDate = Number(params.get("auth_date"));
-    const now = Math.floor(Date.now() / 1000);
-
-    if (!authDate || now - authDate > 86400 || authDate > now + 60) {
-      return null;
-    }
-
-    const user = JSON.parse(params.get("user") || "{}");
-
-    if (!user.id) return null;
-
-    return {
-      id: String(user.id),
-      name: [user.first_name, user.last_name]
-        .filter(Boolean).join(" "),
-      username: user.username || "",
-      photo: user.photo_url || ""
-    };
-  } catch (error) {
-    console.error("Telegram validation error:", error.message);
-    return null;
+    return true;
+  } catch {
+    return false;
   }
 }
 
-// Faqat Telegram orqali tasdiqlangan foydalanuvchilar
 io.use((socket, next) => {
-  const initData = socket.handshake.auth?.initData;
-  const user = verifyTelegram(initData);
+  const auth = socket.handshake.auth || {};
+  const initData = auth.initData || "";
 
-  if (!user) {
-    return next(new Error("Telegram authentication failed"));
+  if (process.env.BOT_TOKEN && initData && !verifyTelegramInitData(initData)) {
+    return next(new Error("Telegram ma’lumotlari tasdiqlanmadi"));
   }
 
-  socket.user = user;
+  const suppliedUser = auth.user || {};
+  socket.data.user = {
+    id: String(suppliedUser.id || socket.id),
+    name: String(suppliedUser.name || "Mehmon").slice(0, 40)
+  };
   next();
 });
 
+function makeRoomCode() {
+  let code;
+  do {
+    code = crypto.randomBytes(3).toString("hex").toUpperCase();
+  } while (rooms.has(code));
+  return code;
+}
+
 function removeFromQueue(socketId) {
-  for (const [id, player] of queue) {
-    if (player.socketId === socketId) {
-      queue.delete(id);
-    }
+  const index = waitingPlayers.findIndex(id => id === socketId);
+  if (index !== -1) waitingPlayers.splice(index, 1);
+}
+
+function startRoom(room) {
+  if (room.players.size !== 2) return;
+
+  const players = [...room.players.entries()];
+  for (const [socketId, player] of players) {
+    const opponent = players.find(([id]) => id !== socketId)?.[1];
+    io.to(socketId).emit("game-start", {
+      room: room.code,
+      color: player.color,
+      opponentName: opponent?.user.name || "Raqib",
+      fen: room.game.fen()
+    });
   }
 }
 
-function cleanupRoom(code) {
+function addPlayerToRoom(socket, room, color) {
+  room.players.set(socket.id, {
+    color,
+    user: socket.data.user
+  });
+  socket.data.room = room.code;
+  socket.join(room.code);
+}
+
+function leaveRoom(socket, notify = true) {
+  const code = socket.data.room;
+  if (!code) return;
+
   const room = rooms.get(code);
+  socket.leave(code);
+  socket.data.room = null;
+
   if (!room) return;
 
-  clearTimeout(room.timer);
-
-  for (const player of room.players) {
-    const socket = io.sockets.sockets.get(player.socketId);
-
-    if (socket) {
-      socket.leave(code);
-      socket.data.room = null;
+  room.players.delete(socket.id);
+  if (notify) {
+    for (const id of room.players.keys()) {
+      io.to(id).emit("opponent-left");
     }
   }
 
   rooms.delete(code);
 }
 
-function createRoom() {
-  let code;
-
-  do {
-    code = crypto.randomBytes(3).toString("hex").toUpperCase();
-  } while (rooms.has(code));
-
+function pairPlayers(socketA, socketB, roomCode) {
   const room = {
-    code,
+    code: roomCode,
     game: new Chess(),
-    players: [],
-    timer: null
+    players: new Map()
   };
-
-  // 2 soat foydalanilmagan xonani saqlamaymiz
-  room.timer = setTimeout(() => cleanupRoom(code), 2 * 60 * 60 * 1000);
-
-  rooms.set(code, room);
-
-  return room;
-}
-
-function roomData(room) {
-  return {
-    code: room.code,
-    fen: room.game.fen(),
-    turn: room.game.turn(),
-    players: room.players.map(player => ({
-      id: player.id,
-      name: player.name,
-      username: player.username,
-      color: player.color
-    }))
-  };
-}
-
-function addPlayer(room, socket, color) {
-  const player = {
-    id: socket.user.id,
-    name: socket.user.name,
-    username: socket.user.username,
-    socketId: socket.id,
-    color
-  };
-
-  room.players.push(player);
-
-  socket.join(room.code);
-  socket.data.room = room.code;
-}
-
-function startGame(room) {
-  io.to(room.code).emit("game-start", roomData(room));
+  rooms.set(roomCode, room);
+  addPlayerToRoom(socketA, room, "w");
+  addPlayerToRoom(socketB, room, "b");
+  startRoom(room);
 }
 
 io.on("connection", socket => {
-  console.log("Player connected:", socket.user.name);
-
-  socket.emit("profile", socket.user);
-
-  // Xona yaratish
   socket.on("create-room", () => {
-    if (socket.data.room) {
-      return socket.emit("game-error", "Avvalgi xonadan chiqing.");
-    }
-
     removeFromQueue(socket.id);
+    if (socket.data.room) leaveRoom(socket);
 
-    const room = createRoom();
-
-    addPlayer(room, socket, "w");
-
-    socket.emit("room-created", {
-      code: room.code,
-      color: "w",
-      room: roomData(room)
-    });
+    const code = makeRoomCode();
+    const room = {
+      code,
+      game: new Chess(),
+      players: new Map()
+    };
+    rooms.set(code, room);
+    addPlayerToRoom(socket, room, "w");
+    socket.emit("room-created", { room: code });
   });
 
-  // Xonaga qo'shilish
-  socket.on("join-room", input => {
-    if (socket.data.room) {
-      return socket.emit("game-error", "Avvalgi xonadan chiqing.");
-    }
-
-    const code = String(input || "").trim().toUpperCase();
-
-    if (!/^[A-F0-9]{6}$/.test(code)) {
-      return socket.emit("game-error", "Xona kodi noto'g'ri.");
-    }
-
+  socket.on("join-room", data => {
+    const code = String(data?.room || "").trim().toUpperCase();
     const room = rooms.get(code);
 
-    if (!room) {
-      return socket.emit("game-error", "Xona topilmadi.");
+    if (!/^[A-F0-9]{6}$/.test(code) || !room) {
+      socket.emit("server-error", { message: "Bunday xona topilmadi." });
+      return;
     }
-
-    if (room.players.length >= 2) {
-      return socket.emit("game-error", "Xona to'la.");
+    if (room.players.size >= 2) {
+      socket.emit("server-error", { message: "Bu xona allaqachon to‘lgan." });
+      return;
     }
-
-    if (room.players.some(p => p.id === socket.user.id)) {
-      return socket.emit("game-error", "Siz bu xonada borsiz.");
-    }
-
+    if (socket.data.room) leaveRoom(socket);
     removeFromQueue(socket.id);
-
-    addPlayer(room, socket, "b");
-    startGame(room);
+    addPlayerToRoom(socket, room, "b");
+    startRoom(room);
   });
 
-  // Tasodifiy raqib
-  socket.on("quick-match", () => {
-    if (socket.data.room) {
-      return socket.emit("game-error", "Avvalgi xonadan chiqing.");
-    }
-
+  socket.on("random-match", () => {
+    if (socket.data.room) leaveRoom(socket);
     removeFromQueue(socket.id);
 
-    let opponent = null;
-
-    for (const [id, player] of queue) {
-      if (player.user.id !== socket.user.id) {
-        const other = io.sockets.sockets.get(player.socketId);
-
-        if (other?.connected) {
-          opponent = player;
-          break;
-        }
-
-        queue.delete(id);
+    let opponentId = null;
+    while (waitingPlayers.length && !opponentId) {
+      const candidate = waitingPlayers.shift();
+      if (candidate !== socket.id && io.sockets.sockets.has(candidate)) {
+        opponentId = candidate;
       }
     }
 
+    if (!opponentId) {
+      waitingPlayers.push(socket.id);
+      socket.emit("waiting");
+      return;
+    }
+
+    const opponent = io.sockets.sockets.get(opponentId);
     if (!opponent) {
-      queue.set(socket.id, {
-        socketId: socket.id,
-        user: socket.user
-      });
-
-      socket.emit("match-waiting");
+      waitingPlayers.push(socket.id);
+      socket.emit("waiting");
       return;
     }
 
-    queue.delete(opponent.socketId);
-
-    const otherSocket = io.sockets.sockets.get(opponent.socketId);
-
-    if (!otherSocket || !otherSocket.connected) {
-      socket.emit("match-waiting");
-      queue.set(socket.id, {
-        socketId: socket.id,
-        user: socket.user
-      });
-      return;
-    }
-
-    const room = createRoom();
-
-    addPlayer(room, otherSocket, "w");
-    addPlayer(room, socket, "b");
-
-    startGame(room);
+    pairPlayers(opponent, socket, makeRoomCode());
   });
 
-  // Yurishni qabul qilish
   socket.on("make-move", data => {
-    const room = rooms.get(socket.data.room);
+    const code = String(data?.room || "");
+    const room = rooms.get(code);
+    if (!room || socket.data.room !== code) return;
 
-    if (!room || room.players.length !== 2) return;
-    if (room.game.isGameOver()) return;
-
-    const player = room.players.find(p => p.socketId === socket.id);
-
-    if (!player) return;
-
-    if (player.color !== room.game.turn()) {
-      return socket.emit("game-error", "Hozir sizning navbatingiz emas.");
-    }
+    const player = room.players.get(socket.id);
+    if (!player || room.game.turn() !== player.color) return;
 
     try {
-      if (!data ||
-          typeof data.from !== "string" ||
-          typeof data.to !== "string" ||
-          !/^[a-h][1-8]$/.test(data.from) ||
-          !/^[a-h][1-8]$/.test(data.to)) {
-        return socket.emit("game-error", "Yurish ma'lumotlari noto'g'ri.");
-      }
-
-      const promotion = ["q", "r", "b", "n"].includes(data.promotion)
-        ? data.promotion
-        : "q";
-
       const move = room.game.move({
         from: data.from,
         to: data.to,
-        promotion
+        promotion: data.promotion || "q"
       });
 
-      io.to(room.code).emit("move-made", {
+      if (!move) return;
+
+      io.to(code).emit("move-made", {
         fen: room.game.fen(),
         move,
-        turn: room.game.turn(),
-        check: room.game.isCheck(),
-        checkmate: room.game.isCheckmate(),
-        draw: room.game.isDraw(),
-        gameOver: room.game.isGameOver(),
-        history: room.game.history()
+        gameOver: room.game.isGameOver()
       });
     } catch {
-      socket.emit("game-error", "Bu yurish mumkin emas.");
+      socket.emit("server-error", { message: "Noto‘g‘ri yurish." });
     }
   });
 
-  // Xonadan chiqish
-  socket.on("leave-room", () => {
-    const code = socket.data.room;
-
-    removeFromQueue(socket.id);
-
-    if (!code) return;
-
-    const room = rooms.get(code);
-
-    if (room) {
-      socket.to(code).emit("opponent-left");
-      cleanupRoom(code);
-    }
-
-    socket.data.room = null;
-  });
+  socket.on("leave-room", () => leaveRoom(socket));
 
   socket.on("disconnect", () => {
-    console.log("Player disconnected:", socket.user.name);
-
     removeFromQueue(socket.id);
-
-    const code = socket.data.room;
-
-    if (code) {
-      const room = rooms.get(code);
-
-      if (room) {
-        socket.to(code).emit("opponent-left");
-        cleanupRoom(code);
-      }
-    }
+    leaveRoom(socket, true);
   });
 });
 
-server.listen(PORT, () => {
-  console.log("--------------------------------");
-  console.log("3D CHESS SERVER STARTED");
-  console.log("Port:", PORT);
-  console.log("Database: DISABLED");
-  console.log("--------------------------------");
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Royal Chess server ${PORT}-portda ishga tushdi.`);
 });
