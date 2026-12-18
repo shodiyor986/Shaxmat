@@ -495,9 +495,10 @@ function animate() {
 }
 
 function resizeRenderer() {
-  if (!renderer) return;
+  if (!renderer || !camera) return;
 
-  const box = $("board3d").getBoundingClientRect();
+  const boardElement = $("board3d");
+  const box = boardElement.getBoundingClientRect();
 
   if (!box.width || !box.height) return;
 
@@ -505,11 +506,30 @@ function resizeRenderer() {
 
   const aspect = box.width / box.height;
   const view = 4.85;
+
   camera.left = -view * aspect;
   camera.right = view * aspect;
   camera.top = view;
   camera.bottom = -view;
   camera.updateProjectionMatrix();
+
+  // 2D donalar faqat 64 ta katak egallagan maydonda joylashadi.
+  // Three.js doskasi kamera ko‘rinishida kichikroq maydonni egallagani
+  // uchun overlay ham aynan shu proyeksiya chegarasiga moslanadi.
+  const overlay = $("pieceOverlay");
+  if (overlay) {
+    const squareHalf = 3.995;
+    const horizontalInset = Math.max(0, (0.5 - squareHalf / (2 * view * aspect)) * 100);
+    const verticalInset = Math.max(0, (0.5 - squareHalf / (2 * view)) * 100);
+    const overlayWidth = 100 - horizontalInset * 2;
+    const overlayHeight = 100 - verticalInset * 2;
+
+    overlay.style.setProperty("inset", "auto", "important");
+    overlay.style.setProperty("left", horizontalInset + "%", "important");
+    overlay.style.setProperty("top", verticalInset + "%", "important");
+    overlay.style.setProperty("width", overlayWidth + "%", "important");
+    overlay.style.setProperty("height", overlayHeight + "%", "important");
+  }
 }
 
 window.addEventListener("resize", resizeRenderer);
