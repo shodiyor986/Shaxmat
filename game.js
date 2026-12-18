@@ -155,7 +155,7 @@ function createScene() {
   scene.background = new THREE.Color("#101827");
 
   camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
-  camera.position.set(7.7, 9.5, 10.5);
+  camera.position.set(6.2, 7.8, 8.5);
   camera.lookAt(0, 0, 0);
 
   renderer = new THREE.WebGLRenderer({
@@ -489,6 +489,11 @@ function resizeRenderer() {
 }
 
 window.addEventListener("resize", resizeRenderer);
+window.addEventListener("orientationchange", () => setTimeout(resizeRenderer, 250));
+if ("ResizeObserver" in window) {
+  const boardResizeObserver = new ResizeObserver(() => resizeRenderer());
+  boardResizeObserver.observe($("board3d"));
+}
 
 function onBoardClick(event) {
   if ($("gameScreen").classList.contains("hidden")) return;
@@ -1016,9 +1021,9 @@ $("flipBoard").addEventListener("click", () => {
   flipped = !flipped;
 
   camera.position.set(
-    flipped ? -7.7 : 7.7,
-    9.5,
-    flipped ? -10.5 : 10.5
+    flipped ? -6.2 : 6.2,
+    7.8,
+    flipped ? -8.5 : 8.5
   );
 
   camera.lookAt(0, 0, 0);
